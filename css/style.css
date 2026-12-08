@@ -1,0 +1,4695 @@
+/* =============================================================
+   My Money の見た目（デザイン）
+   ・ライトモード／ダークモードは、端末の設定に自動で合わせます
+   ・iPhone の純正アプリに近い見た目にしています
+   ============================================================= */
+
+/* ---------------- 色・サイズの設定（ライトモード） ---------------- */
+:root {
+  color-scheme: light dark;
+
+  --bg: #f2f2f7;
+  --card: #ffffff;
+  --card-pressed: #e5e5ea;
+  --raised: #ffffff;
+  --bar-bg: rgba(249, 249, 249, 0.9);
+  --dialog-bg: rgba(242, 242, 247, 0.98);
+  --text: #000000;
+  --text-2: rgba(60, 60, 67, 0.62);
+  --text-3: rgba(60, 60, 67, 0.32);
+  --separator: rgba(60, 60, 67, 0.22);
+  --fill: rgba(118, 118, 128, 0.12);
+  --accent: #007aff;
+  --income: #248a3d;
+  --expense: #d70015;
+  --danger: #ff3b30;
+  --toast-bg: rgba(28, 28, 30, 0.94);
+
+  /* カテゴリーの色 */
+  --c-red: #ff3b30;
+  --c-orange: #ff9500;
+  --c-yellow: #ffcc00;
+  --c-green: #34c759;
+  --c-mint: #00c7be;
+  --c-teal: #30b0c7;
+  --c-cyan: #32ade6;
+  --c-blue: #007aff;
+  --c-indigo: #5856d6;
+  --c-purple: #af52de;
+  --c-pink: #ff2d55;
+  --c-brown: #a2845e;
+  --c-gray: #8e8e93;
+
+  /* グラフの色【STEP 9-2】（色覚の違いがあっても見分けやすい組み合わせ。ダークは下で別の色） */
+  --chart-blue: #257de0;
+  --chart-orange: #f47230;
+  --chart-aqua: #00b894;
+  --chart-yellow: #f2a600;
+  --chart-grid: #e7e7e7;
+  --chart-axis: #c2c2c2;
+
+  --radius: 12px;
+  --tabbar-h: 58px;
+  --content-w: 640px;
+  --font: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Segoe UI", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+}
+
+/* ---------------- ダークモード ---------------- */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #000000;
+    --card: #1c1c1e;
+    --card-pressed: #2c2c2e;
+    --raised: #636366;
+    --bar-bg: rgba(22, 22, 24, 0.9);
+    --dialog-bg: rgba(44, 44, 46, 0.98);
+    --text: #ffffff;
+    --text-2: rgba(235, 235, 245, 0.62);
+    --text-3: rgba(235, 235, 245, 0.32);
+    --separator: rgba(84, 84, 88, 0.6);
+    --fill: rgba(118, 118, 128, 0.24);
+    --accent: #0a84ff;
+    --income: #30d158;
+    --expense: #ff6961;
+    --danger: #ff453a;
+    --toast-bg: rgba(58, 58, 60, 0.96);
+
+    --chart-blue: #338ced;
+    --chart-orange: #e76624;
+    --chart-aqua: #00a888;
+    --chart-yellow: #d28e05;
+    --chart-grid: #303030;
+    --chart-axis: #474747;
+
+    --c-red: #ff453a;
+    --c-orange: #ff9f0a;
+    --c-yellow: #ffd60a;
+    --c-green: #30d158;
+    --c-mint: #63e6e2;
+    --c-teal: #40c8e0;
+    --c-cyan: #64d2ff;
+    --c-blue: #0a84ff;
+    --c-indigo: #5e5ce6;
+    --c-purple: #bf5af2;
+    --c-pink: #ff375f;
+    --c-brown: #ac8e68;
+    --c-gray: #98989d;
+  }
+}
+
+/* ---------------- 基本 ---------------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 17px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation; /* ダブルタップでの拡大を防ぎ、反応を速くする */
+}
+
+a {
+  color: var(--accent);
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* hidden 属性をつけた要素は必ず隠す（display を指定した要素でも） */
+[hidden] {
+  display: none !important;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* 画面全体の幅（パソコンでは中央に寄せる） */
+.app {
+  max-width: var(--content-w);
+  margin: 0 auto;
+  padding: calc(env(safe-area-inset-top) + 8px) 16px calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 32px);
+}
+
+body.is-fullscreen .app {
+  padding-top: 0;
+  padding-bottom: calc(env(safe-area-inset-bottom) + 32px);
+}
+
+.loading,
+.noscript {
+  text-align: center;
+  color: var(--text-2);
+  padding: 48px 0;
+}
+
+.card {
+  background: var(--card);
+  border-radius: var(--radius);
+}
+
+/* ---------------- 見出し ---------------- */
+.large-header {
+  padding: 12px 4px 10px;
+}
+
+.large-header h1 {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+}
+
+.header-sub {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 28px 4px 8px;
+}
+
+.section-head h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.section-head a {
+  font-size: 15px;
+  text-decoration: none;
+}
+
+/* ---------------- ホーム：今月の収支 ---------------- */
+.summary-card {
+  padding: 16px 16px 0;
+  overflow: hidden;
+}
+
+.summary-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.summary-balance {
+  margin: 2px 0 14px;
+  font-size: 38px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.summary-balance.is-negative {
+  color: var(--expense);
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.stat {
+  background: var(--fill);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.stat-label {
+  display: block;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.stat-value {
+  display: block;
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.stat-value.small {
+  font-size: 16px;
+}
+
+.is-income {
+  color: var(--income);
+}
+
+.is-expense {
+  color: var(--expense);
+}
+
+.card-footer-link {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 14px -16px 0;
+  padding: 12px 16px;
+  border-top: 0.5px solid var(--separator);
+  text-decoration: none;
+  font-size: 15px;
+}
+
+.card-footer-link span {
+  font-size: 20px;
+  color: var(--text-3);
+}
+
+.card-footer-link:active {
+  background: var(--card-pressed);
+}
+
+/* ---------------- ホーム：記録ボタン ---------------- */
+.quick-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.quick-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 10px;
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--text);
+  font-weight: 600;
+  font-size: 16px;
+  text-decoration: none;
+  user-select: none;
+}
+
+.quick-btn:active {
+  background: var(--card-pressed);
+}
+
+.quick-dot {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.quick-dot.is-expense {
+  background: var(--expense);
+  color: #fff;
+}
+
+.quick-dot.is-income {
+  background: var(--income);
+  color: #fff;
+}
+
+/* ---------------- 取引の一覧 ---------------- */
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 62px;
+  padding: 10px 16px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.list li + li .row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 64px;
+  right: 0;
+  border-top: 0.5px solid var(--separator);
+}
+
+.row:active {
+  background: var(--card-pressed);
+}
+
+@media (hover: hover) {
+  .row:hover {
+    background: var(--fill);
+  }
+}
+
+.row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.row-title,
+.row-sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row-title {
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.row-sub {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.row-amount {
+  flex: 0 0 auto;
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.row-amount.is-expense {
+  color: var(--text);
+}
+
+.row-amount.is-income {
+  color: var(--income);
+}
+
+/* カテゴリーの丸いアイコン */
+.cat-icon {
+  --cat: var(--c-gray);
+  position: relative;
+  isolation: isolate;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.cat-icon::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--cat);
+  opacity: 0.2;
+}
+
+.cat-icon.is-large {
+  width: 46px;
+  height: 46px;
+  font-size: 23px;
+}
+
+.cat-icon[data-color="red"] { --cat: var(--c-red); }
+.cat-icon[data-color="orange"] { --cat: var(--c-orange); }
+.cat-icon[data-color="yellow"] { --cat: var(--c-yellow); }
+.cat-icon[data-color="green"] { --cat: var(--c-green); }
+.cat-icon[data-color="mint"] { --cat: var(--c-mint); }
+.cat-icon[data-color="teal"] { --cat: var(--c-teal); }
+.cat-icon[data-color="cyan"] { --cat: var(--c-cyan); }
+.cat-icon[data-color="blue"] { --cat: var(--c-blue); }
+.cat-icon[data-color="indigo"] { --cat: var(--c-indigo); }
+.cat-icon[data-color="purple"] { --cat: var(--c-purple); }
+.cat-icon[data-color="pink"] { --cat: var(--c-pink); }
+.cat-icon[data-color="brown"] { --cat: var(--c-brown); }
+.cat-icon[data-color="gray"] { --cat: var(--c-gray); }
+
+/* データがないとき */
+.empty {
+  padding: 32px 20px;
+  text-align: center;
+}
+
+.empty-icon {
+  font-size: 40px;
+  line-height: 1;
+}
+
+.empty-title {
+  margin: 12px 0 4px;
+  font-weight: 600;
+}
+
+.empty-message {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+/* ---------------- 履歴 ---------------- */
+.month-switcher {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px;
+}
+
+.month-center {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.month-label {
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.icon-btn:active {
+  background: var(--fill);
+}
+
+.icon {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pill-link {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--fill);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.search-box {
+  display: block;
+  margin-top: 10px;
+}
+
+.search-box input {
+  width: 100%;
+  border: 0;
+  border-radius: 10px;
+  padding: 9px 12px 9px 36px;
+  background: var(--fill)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238e8e93' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5 20 20'/%3E%3C/svg%3E")
+    no-repeat 11px center / 17px;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px; /* 16px未満だとiPhoneで画面が拡大されてしまう */
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.search-box input::placeholder {
+  color: var(--text-2);
+}
+
+.summary-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 12px;
+  padding: 12px 4px;
+  text-align: center;
+}
+
+.summary-strip > div + div {
+  border-left: 0.5px solid var(--separator);
+}
+
+.list-caption {
+  margin: 8px 4px 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.day-group {
+  margin-top: 18px;
+}
+
+.day-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 16px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.day-total {
+  font-variant-numeric: tabular-nums;
+}
+
+.view-history .empty {
+  margin-top: 18px;
+}
+
+/* ---------------- 切り替えボタン（支出／収入 など） ---------------- */
+.segmented {
+  display: flex;
+  margin-top: 12px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--fill);
+  user-select: none;
+}
+
+.segmented button {
+  flex: 1;
+  min-height: 34px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--raised);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 1px 1px rgba(0, 0, 0, 0.04);
+}
+
+/* ---------------- 登録・編集画面 ---------------- */
+.nav-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  margin: 0 -16px 4px;
+  padding: calc(env(safe-area-inset-top) + 4px) 8px 4px;
+  background: var(--bar-bg);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 0.5px solid var(--separator);
+}
+
+.nav-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.nav-btn {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 17px;
+  cursor: pointer;
+}
+
+.nav-btn-end {
+  justify-self: end;
+  font-weight: 600;
+}
+
+.nav-btn:disabled {
+  opacity: 0.4;
+}
+
+.tx-form .type-switch {
+  margin-top: 12px;
+}
+
+.tx-form > .card {
+  margin-top: 16px;
+}
+
+/* 金額 */
+.amount-card {
+  padding: 12px 16px 10px;
+}
+
+.amount-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.amount-input {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.amount-input .yen {
+  font-size: 28px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.amount-input input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+.tx-form[data-type="expense"] .amount-input input {
+  color: var(--expense);
+}
+
+.tx-form[data-type="income"] .amount-input input {
+  color: var(--income);
+}
+
+.amount-input input::placeholder {
+  color: var(--text-3);
+}
+
+.amount-card:focus-within {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* 入力の行（左に項目名、右に入力欄） */
+.form-group {
+  padding: 0 16px;
+}
+
+.form-item + .form-item {
+  border-top: 0.5px solid var(--separator);
+}
+
+.form-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 50px;
+  padding: 4px 0;
+}
+
+.form-row > label {
+  flex: 0 0 auto;
+  font-size: 16px;
+}
+
+.form-row input,
+.form-row select {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 17px; /* 16px以上にしてiPhoneでの自動拡大を防ぐ */
+  text-align: right;
+  outline: none;
+}
+
+.form-row input::placeholder {
+  color: var(--text-3);
+}
+
+.form-row input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  color: var(--accent);
+}
+
+.form-row input[type="date"]::-webkit-date-and-time-value {
+  text-align: right;
+}
+
+.form-row select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 18px;
+  text-align-last: right;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238e8e93' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E")
+    no-repeat right center / 14px;
+  cursor: pointer;
+}
+
+.form-row select option {
+  color: initial;
+  background: initial;
+}
+
+.form-row.is-column {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 10px 0 12px;
+}
+
+.form-row textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--fill);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  resize: vertical;
+}
+
+.form-item:focus-within > .form-row > label {
+  color: var(--accent);
+}
+
+/* カテゴリー */
+.category-card {
+  padding: 12px 8px 8px;
+}
+
+.card-title {
+  margin: 0 8px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.cat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.cat-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 2px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+  user-select: none;
+}
+
+.cat-chip:active {
+  background: var(--fill);
+}
+
+.cat-chip.is-selected {
+  background: var(--fill);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.cat-chip.is-selected .cat-icon::before {
+  opacity: 0.35;
+}
+
+.cat-name {
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.sub-area {
+  margin: 6px 8px 4px;
+  padding-top: 10px;
+  border-top: 0.5px solid var(--separator);
+}
+
+.sub-title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pill {
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fill);
+  font-size: 15px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.pill.is-selected {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+/* エラー表示 */
+.field-error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--danger);
+}
+
+.field-error:empty {
+  display: none;
+}
+
+.amount-card .field-error,
+.category-card .field-error {
+  padding: 4px 8px 4px;
+}
+
+.form-item .field-error {
+  padding: 0 0 10px;
+  text-align: right;
+}
+
+.has-error.amount-card,
+.has-error.category-card {
+  box-shadow: inset 0 0 0 2px var(--danger);
+}
+
+.hint {
+  margin: 12px 4px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--fill);
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.form-actions {
+  display: grid;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.meta-info {
+  margin: 16px 4px 0;
+  font-size: 12px;
+  color: var(--text-2);
+  text-align: center;
+}
+
+/* ---------------- ボタン ---------------- */
+.btn {
+  display: block;
+  width: 100%;
+  min-height: 50px;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: var(--radius);
+  font-size: 17px;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.btn:active {
+  opacity: 0.7;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: #fff;
+}
+
+.btn-destructive {
+  background: var(--card);
+  color: var(--danger);
+}
+
+/* ---------------- 画面下のタブバー ---------------- */
+.tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--bar-bg);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-top: 0.5px solid var(--separator);
+  user-select: none;
+}
+
+body.is-fullscreen .tabbar {
+  display: none;
+}
+
+.tabbar-inner {
+  display: flex;
+  align-items: center;
+  max-width: var(--content-w);
+  height: var(--tabbar-h);
+  margin: 0 auto;
+}
+
+.tab {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 100%;
+  color: var(--c-gray);
+  font-size: 11px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.tab.is-active {
+  color: var(--accent);
+}
+
+.tab-icon {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tab-icon circle {
+  fill: currentColor;
+  stroke: none;
+}
+
+.tab.is-active .icon-home path {
+  fill: currentColor;
+}
+
+.tab-add {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 52px;
+  height: 52px;
+  margin: 0 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(0, 122, 255, 0.35);
+}
+
+.tab-add:active {
+  transform: scale(0.94);
+}
+
+.tab-add svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+
+/* ---------------- お知らせ（トースト） ---------------- */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 16px);
+  z-index: 300;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--toast-bg);
+  color: #fff;
+  font-size: 15px;
+  text-align: center;
+  opacity: 0;
+  transform: translate(-50%, 16px);
+  transition: opacity 0.25s, transform 0.25s;
+  pointer-events: none;
+}
+
+.toast.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.toast[data-type="error"] {
+  border-radius: 14px;
+  background: var(--danger);
+}
+
+body.is-fullscreen .toast {
+  bottom: calc(env(safe-area-inset-bottom) + 24px);
+}
+
+/* ---------------- 確認ダイアログ ---------------- */
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.4);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.dialog-backdrop.show {
+  opacity: 1;
+}
+
+.dialog {
+  width: min(300px, 100%);
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--dialog-bg);
+  text-align: center;
+  transform: scale(1.08);
+  transition: transform 0.2s;
+}
+
+.dialog-backdrop.show .dialog {
+  transform: scale(1);
+}
+
+.dialog-body {
+  padding: 20px 16px 16px;
+}
+
+.dialog-body h2 {
+  margin: 0 0 4px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.dialog-body p {
+  margin: 0;
+  font-size: 13px;
+  white-space: pre-line;
+}
+
+.dialog-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 0.5px solid var(--separator);
+}
+
+.dialog-actions button {
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 17px;
+  cursor: pointer;
+}
+
+.dialog-actions button + button {
+  border-left: 0.5px solid var(--separator);
+}
+
+.dialog-actions button:active {
+  background: var(--fill);
+}
+
+.dialog-actions .is-primary {
+  font-weight: 600;
+}
+
+.dialog-actions .is-danger {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* 選択肢を縦に並べるダイアログ（カレンダーの「予定を追加」「シフトを追加」など） */
+.dialog-actions.is-stacked {
+  grid-template-columns: 1fr;
+}
+
+.dialog-actions.is-stacked button + button {
+  border-top: 0.5px solid var(--separator);
+  border-left: 0;
+}
+
+.dialog-actions.is-stacked .is-cancel {
+  font-weight: 600;
+}
+
+/* ---------------- エラー画面 ---------------- */
+.error-box {
+  margin-top: 24px;
+  padding: 20px;
+}
+
+.error-box h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+
+.error-box p {
+  margin: 0 0 12px;
+  color: var(--text-2);
+  font-size: 15px;
+}
+
+.error-box details {
+  margin-bottom: 16px;
+  font-size: 13px;
+}
+
+.error-box pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* =============================================================
+   STEP 2：資産管理
+   ============================================================= */
+
+/* ---------------- 共通：色・小さな部品 ---------------- */
+.is-positive {
+  color: var(--income);
+}
+
+.is-negative {
+  color: var(--expense);
+}
+
+.is-muted {
+  color: var(--text-2);
+}
+
+.row-amount.is-negative {
+  color: var(--expense);
+}
+
+.row-amount.is-transfer {
+  color: var(--text-2);
+}
+
+.row-amount.is-muted {
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.row-amount-stack {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.row-amount-sub {
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.row-chevron {
+  flex: 0 0 auto;
+  font-size: 22px;
+  line-height: 1;
+  color: var(--text-3);
+}
+
+/* ボタンとして使う行（残高記録の行など） */
+button.row {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.badge {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+  vertical-align: 2px;
+  white-space: nowrap;
+}
+
+.badge.is-nisa {
+  background: var(--c-indigo);
+  color: #fff;
+}
+
+.detail-header .badge {
+  margin-top: 6px;
+}
+
+/* 追加の行（「＋ 銀行口座を追加」など） */
+.add-row {
+  min-height: 50px;
+  color: var(--accent);
+  font-size: 16px;
+}
+
+.add-plus {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+/* ---------------- ボタン ---------------- */
+.btn-secondary {
+  background: var(--fill);
+  color: var(--accent);
+}
+
+.btn-small {
+  min-height: 40px;
+  padding: 8px 6px;
+  border-radius: 10px;
+  font-size: 15px;
+  line-height: 1.3;
+}
+
+.btn-inline {
+  display: inline-block;
+  width: auto;
+  min-height: 44px;
+  margin-top: 16px;
+  padding: 10px 22px;
+}
+
+.button-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.button-row.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.button-row.one {
+  grid-template-columns: 1fr;
+}
+
+.button-row.three .btn-small {
+  font-size: 14px;
+}
+
+/* ---------------- 総資産カード・ホーム ---------------- */
+.summary-card > :last-child:not(.card-footer-link) {
+  margin-bottom: 16px;
+}
+
+.summary-card + .summary-card,
+.notice-card + .summary-card {
+  margin-top: 12px;
+}
+
+.tile-grid .stat-value {
+  font-size: 17px;
+}
+
+.nisa-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin: 10px 0 0;
+  padding: 0 2px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+.nisa-line strong {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.refund-line {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.refund-line strong {
+  color: var(--income);
+  font-variant-numeric: tabular-nums;
+}
+
+.notice-card {
+  padding: 16px;
+}
+
+.notice-title {
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+
+.notice-text {
+  margin: 0 0 12px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+.quick-actions.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.quick-actions.three .quick-btn {
+  gap: 6px;
+  padding: 10px 4px;
+  font-size: 15px;
+}
+
+.quick-dot.is-transfer {
+  background: var(--c-blue);
+  color: #fff;
+}
+
+.quick-dot.is-invest {
+  background: var(--c-indigo);
+  color: #fff;
+}
+
+/* ---------------- 資産の一覧 ---------------- */
+.section-total {
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.note-card {
+  margin-top: 12px;
+  padding: 2px 16px;
+}
+
+.note-card .list-caption {
+  margin: 4px 0 12px;
+}
+
+.info-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px 0;
+  font-size: 15px;
+}
+
+.info-row + .info-row {
+  border-top: 0.5px solid var(--separator);
+}
+
+.info-row > :last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.info-row strong {
+  font-weight: 600;
+}
+
+.info-row.sub {
+  padding: 6px 0;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+.info-row.sub + .info-row.sub {
+  border-top: 0;
+}
+
+.archived-section {
+  margin-top: 28px;
+}
+
+.archived-section summary {
+  padding: 4px;
+  font-size: 15px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.archived-section .list {
+  margin-top: 8px;
+}
+
+/* ---------------- 口座・投資商品の画面 ---------------- */
+.detail-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 44px;
+  margin: 0 -8px;
+}
+
+.back-link,
+.nav-link {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 17px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.back-link .icon {
+  width: 24px;
+  height: 24px;
+  margin-left: -4px;
+}
+
+.detail-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 4px 14px;
+}
+
+.detail-header > div {
+  min-width: 0;
+}
+
+.detail-header h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.hero-note {
+  margin: -8px 0 6px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.gain-big {
+  margin: -8px 0 6px;
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.memo-box {
+  margin: 16px 0 0;
+  padding: 12px 16px;
+  font-size: 15px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---------------- 入力画面（振替・投資・口座） ---------------- */
+.segmented button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.kind-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.preset-row {
+  padding: 10px 0;
+}
+
+.group-heading {
+  margin: 22px 4px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.group-heading + .card {
+  margin-top: 6px !important;
+}
+
+.status-text {
+  margin: 12px 4px 0;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+.status-text:empty {
+  display: none;
+}
+
+.status-text strong {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.status-text strong.is-positive {
+  color: var(--income);
+}
+
+.status-text strong.is-negative {
+  color: var(--expense);
+}
+
+.gain-line {
+  margin: 12px 4px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--card);
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+.gain-line strong {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hint.is-warning {
+  background: rgba(255, 149, 0, 0.16);
+  color: var(--text);
+}
+
+.swap-item {
+  display: flex;
+  justify-content: center;
+  padding: 2px 0;
+}
+
+.swap-btn {
+  min-height: 36px;
+  padding: 4px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--accent);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.swap-btn:active {
+  background: var(--fill);
+}
+
+/* オン・オフのスイッチ */
+.switch-row {
+  justify-content: space-between;
+  cursor: pointer;
+}
+
+.switch-row > span {
+  font-size: 16px;
+}
+
+.switch-row small {
+  display: block;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.form-row input.switch {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  flex: 0 0 auto;
+  width: 51px;
+  min-height: 0;
+  height: 31px;
+  padding: 0;
+  border-radius: 999px;
+  background: var(--fill);
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.form-row input.switch::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+  transition: transform 0.2s;
+}
+
+.form-row input.switch:checked {
+  background: var(--c-green);
+}
+
+.form-row input.switch:checked::before {
+  transform: translateX(20px);
+}
+
+/* =============================================================
+   STEP 3：カレンダー・予定
+   ============================================================= */
+
+/* ---------------- 見出しの右側のボタン（「カレンダー」「一覧で見る」） ---------------- */
+.large-header.with-action {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.header-action {
+  flex: 0 0 auto;
+  margin-bottom: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--fill);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.header-action:active {
+  background: var(--card-pressed);
+}
+
+/* ボタンとして使う矢印・小さなリンク */
+button.icon-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+button.pill-link {
+  border: 0;
+  color: var(--accent);
+  font-family: inherit;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.text-btn {
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.cal-nav {
+  margin-top: 12px;
+}
+
+.cal-nav .month-label {
+  white-space: nowrap;
+}
+
+/* ---------------- 月表示のカレンダー ---------------- */
+.cal {
+  margin-top: 12px;
+  padding: 6px 4px 8px;
+}
+
+.cal-weekdays,
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.cal-weekdays {
+  padding: 2px 0 6px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.cal-grid {
+  gap: 2px;
+}
+
+.cal-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  min-height: 64px;
+  padding: 4px 1px 3px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.cal-cell:active {
+  background: var(--card-pressed);
+}
+
+@media (hover: hover) {
+  .cal-cell:hover {
+    background: var(--fill);
+  }
+}
+
+.cal-cell.is-selected {
+  background: var(--fill);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.cal-cell.is-other-month {
+  opacity: 0.38;
+}
+
+.cal-day {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+/* 日曜日は赤、土曜日は青 */
+.cal-weekdays .is-sun,
+.cal-cell.is-sun .cal-day,
+.week-day-head.is-sun .week-day-label {
+  color: var(--c-red);
+}
+
+.cal-weekdays .is-sat,
+.cal-cell.is-sat .cal-day,
+.week-day-head.is-sat .week-day-label {
+  color: var(--c-blue);
+}
+
+/* 今日は青い丸 */
+.cal-cell.is-today .cal-day {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+}
+
+.cal-amt {
+  max-width: 100%;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.cal-dots {
+  display: flex;
+  gap: 3px;
+  margin-top: auto;
+  padding-top: 2px;
+}
+
+.cal-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.cal-dot.is-transfer {
+  background: var(--c-blue);
+}
+
+.cal-dot.is-plan {
+  background: var(--c-purple);
+}
+
+/* パソコンなど広い画面では、マスを少し大きく */
+@media (min-width: 600px) {
+  .cal-cell {
+    min-height: 78px;
+  }
+
+  .cal-amt {
+    font-size: 12px;
+  }
+}
+
+/* 色の説明 */
+.cal-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 14px;
+  margin: 10px 4px 0;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.cal-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.legend-mark {
+  font-style: normal;
+  font-weight: 700;
+}
+
+/* ---------------- 1日の詳細 ---------------- */
+.day-detail .section-head {
+  margin-top: 24px;
+}
+
+.day-detail > .summary-strip:first-child {
+  margin-top: 16px;
+}
+
+.empty-day {
+  margin: 12px 0 0;
+  padding: 18px 16px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+.day-detail .button-row {
+  margin-top: 16px;
+}
+
+/* ---------------- 週表示 ---------------- */
+.week-day {
+  margin-top: 16px;
+}
+
+.week-day-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 4px 4px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.week-day-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.week-day.is-today .week-day-label {
+  color: var(--accent);
+}
+
+.week-day-amounts {
+  display: flex;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.week-day .list + .list {
+  margin-top: 6px;
+}
+
+.week-empty {
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: var(--radius);
+  background: var(--card);
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+/* ---------------- 予定の行 ---------------- */
+.plan-item {
+  display: flex;
+  align-items: center;
+}
+
+.plan-item > .row {
+  flex: 1;
+  min-width: 0;
+}
+
+.plan-item.has-action > .row {
+  padding-right: 8px;
+}
+
+/* 右側：金額と「実績にする」ボタン（縦に並べる） */
+.plan-side {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 8px 16px 8px 0;
+}
+
+/* 予定の一覧の区切り線は、「実績にする」ボタンの下まで引く */
+.plan-list li + li {
+  position: relative;
+}
+
+.plan-list li + li .row::before {
+  display: none;
+}
+
+.plan-list li + li::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 64px;
+  right: 0;
+  border-top: 0.5px solid var(--separator);
+}
+
+.plan-complete-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(175, 82, 222, 0.14);
+  color: var(--c-purple);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.plan-complete-btn:active {
+  opacity: 0.6;
+}
+
+.row-amount.is-plan {
+  color: var(--c-purple);
+}
+
+.plan-item.is-done .row-title {
+  color: var(--text-2);
+}
+
+/* 予定の状態の札 */
+.row-sub .badge {
+  vertical-align: 1px;
+}
+
+.row-date {
+  margin-right: 6px;
+}
+
+.badge.is-planned {
+  background: rgba(175, 82, 222, 0.16);
+  color: var(--c-purple);
+}
+
+.badge.is-overdue {
+  background: rgba(255, 149, 0, 0.2);
+  color: #b35900;
+}
+
+.badge.is-done {
+  background: rgba(52, 199, 89, 0.18);
+  color: var(--income);
+}
+
+@media (prefers-color-scheme: dark) {
+  .badge.is-overdue {
+    color: var(--c-orange);
+  }
+}
+
+/* ---------------- 予定の入力画面 ---------------- */
+.plan-kinds button {
+  padding: 0 2px;
+  font-size: 14px;
+}
+
+.plan-hint {
+  white-space: pre-line;
+}
+
+.tx-form > .plan-status {
+  margin-top: 12px;
+}
+
+.plan-status {
+  padding: 14px 16px;
+}
+
+.plan-status.is-overdue {
+  box-shadow: inset 0 0 0 1.5px var(--c-orange);
+}
+
+.plan-status-head {
+  margin: 0;
+}
+
+.plan-status-head .badge {
+  font-size: 12px;
+}
+
+.plan-status-text {
+  margin: 8px 0 0;
+  font-size: 15px;
+}
+
+.plan-status-note {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.plan-status .btn {
+  margin-top: 12px;
+}
+
+/* 「予定を実績にする」画面の上のお知らせ */
+.plan-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: rgba(175, 82, 222, 0.12);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.plan-banner-icon {
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+/* =============================================================
+   クレジットカード・バイト（シフト・給料）
+   ============================================================= */
+
+/* 「何月締め分・いつ引き落とし」などの説明（改行をそのまま表示） */
+.card-hint {
+  white-space: pre-line;
+}
+
+/* カードの引き落とし・給料のお知らせ（入力画面の上） */
+.plan-banner.card-banner {
+  background: rgba(255, 149, 0, 0.14);
+}
+
+.plan-banner.payroll-banner {
+  background: rgba(52, 199, 89, 0.14);
+}
+
+/* 締め分・給料の状態の札 */
+.badge.tone-gray {
+  background: var(--fill);
+  color: var(--text-2);
+}
+
+.badge.tone-orange {
+  background: rgba(255, 149, 0, 0.2);
+  color: #b35900;
+}
+
+.badge.tone-red {
+  background: rgba(255, 59, 48, 0.16);
+  color: var(--danger);
+}
+
+.badge.tone-green {
+  background: rgba(52, 199, 89, 0.18);
+  color: var(--income);
+}
+
+@media (prefers-color-scheme: dark) {
+  .badge.tone-orange {
+    color: var(--c-orange);
+  }
+}
+
+/* カレンダーの印：シフト（水色）・引き落とし予定と給料日（オレンジ） */
+.cal-dot.is-shift {
+  background: var(--c-teal);
+}
+
+.cal-dot.is-due {
+  background: var(--c-orange);
+}
+
+/* 締め分の切り替え（月の下に期間を小さく表示） */
+.month-center.is-column {
+  flex-direction: column;
+  gap: 0;
+  text-align: center;
+}
+
+.month-sub {
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+/* カードの締め分・バイトの給料のカード */
+.statement-card,
+.payroll-card {
+  margin-top: 12px;
+  padding: 6px 16px 14px;
+}
+
+.statement-card .btn,
+.payroll-card .btn {
+  margin-top: 10px;
+}
+
+.statement-card .list-caption,
+.payroll-card .list-caption {
+  margin: 4px 0 6px;
+}
+
+.payroll-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.payroll-head h3 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.payroll-head .badge {
+  margin-right: 0;
+}
+
+/* シフトの入力画面：見込みの計算結果 */
+.shift-preview {
+  margin-top: 12px;
+  padding: 6px 16px 12px;
+}
+
+.shift-preview .list-caption {
+  margin: 6px 0 0;
+}
+
+.info-row.is-total {
+  font-size: 16px;
+}
+
+.info-row.is-total strong {
+  font-size: 20px;
+  color: var(--income);
+}
+
+/* シフトの入力画面：バイト先の選択 */
+.job-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cat-icon.color-mark::before {
+  opacity: 1;
+}
+
+.cat-icon.is-dot {
+  width: 12px;
+  height: 12px;
+}
+
+.pill.is-selected .cat-icon.is-dot {
+  box-shadow: 0 0 0 2px #fff;
+}
+
+/* バイト先の色の選択 */
+.label-text {
+  flex: 0 0 auto;
+}
+
+.color-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 2px 0 8px;
+}
+
+.color-dot {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.color-dot .cat-icon {
+  width: 26px;
+  height: 26px;
+}
+
+.color-dot[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+/* ---------------- 定期設定【STEP 4】 ---------------- */
+/* 定期設定から作った予定の印「🔁」（予定名の前） */
+.rec-mark {
+  margin-right: 4px;
+  font-size: 0.85em;
+}
+
+/* 種類の札（振替・積立） */
+.badge.tone-blue {
+  background: rgba(0, 122, 255, 0.14);
+  color: var(--c-blue);
+}
+
+.badge.tone-indigo {
+  background: rgba(88, 86, 214, 0.16);
+  color: var(--c-indigo);
+}
+
+/* 予定の編集画面：定期設定から作った予定のお知らせ */
+.plan-banner.recurring-banner {
+  background: rgba(50, 173, 230, 0.14);
+}
+
+.plan-banner a {
+  color: var(--accent);
+}
+
+/* ---------------- 分類辞書・カテゴリー管理【STEP 5】 ---------------- */
+/* 分類辞書の一覧の切り替え（5つ並ぶので、文字を少し小さくする） */
+.dict-tabs button {
+  padding: 0 2px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* 見出しの右側のボタン（「並び替え」など） */
+.section-head .link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+/* 小さなボタン（↑ ↓ 削除 元に戻す） */
+.mini-btn {
+  flex: 0 0 auto;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--fill);
+  color: var(--accent);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mini-btn:disabled {
+  color: var(--text-3);
+  cursor: default;
+}
+
+.mini-btn.is-danger {
+  color: var(--danger);
+}
+
+.reorder-btns {
+  display: flex;
+  gap: 6px;
+}
+
+/* 一覧の行の補足（「提案：食費」など）。スマホでも省略されないよう、折り返して表示する */
+.row-note {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-2);
+  white-space: normal;
+}
+
+/* 家計簿の入力画面：辞書の結果（店舗・商品の入力欄の下） */
+.dict-box {
+  margin: 8px 4px 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(162, 132, 94, 0.14);
+  font-size: 13px;
+}
+
+.dict-line + .dict-line {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 0.5px solid var(--separator);
+}
+
+.dict-line p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dict-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 6px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.dict-check input {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.dict-apply {
+  margin-top: 6px;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* 確認ダイアログの選択肢（移動先のカテゴリーなど） */
+.dialog-choice {
+  display: grid;
+  gap: 4px;
+  margin-top: 12px;
+  text-align: left;
+  font-size: 13px;
+}
+
+.dialog-choice select {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 0.5px solid var(--separator);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px; /* 16px未満だとiPhoneで画面が拡大されてしまう */
+}
+
+/* カテゴリーの編集：見本・アイコン・小カテゴリー */
+.category-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 14px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.icon-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+  padding: 2px 0 8px;
+}
+
+.icon-choice {
+  aspect-ratio: 1;
+  min-height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.icon-choice[aria-pressed="true"] {
+  background: var(--fill);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.sub-edit-list {
+  margin: 0;
+  padding: 0 8px;
+  list-style: none;
+}
+
+.sub-edit-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+}
+
+.sub-edit-row + .sub-edit-row {
+  border-top: 0.5px solid var(--separator);
+}
+
+.sub-edit-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+
+.sub-edit-row input:focus {
+  outline: none;
+}
+
+.sub-edit-count {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.sub-empty {
+  padding: 8px 0;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+.add-sub-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.add-sub-btn span {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.sub-edit-card .field-error {
+  padding: 0 8px 8px;
+}
+
+.sub-deleted {
+  margin: 4px 8px 4px;
+  padding-top: 10px;
+  border-top: 0.5px solid var(--separator);
+}
+
+.sub-deleted-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sub-deleted-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 14px;
+}
+
+.sub-deleted-list small {
+  display: block;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+/* =============================================================
+ * STEP 6：文章入力
+ * ============================================================= */
+
+/* ホームの「文章で入力」 */
+.text-entry {
+  margin: 0 0 12px;
+  padding: 12px 16px;
+}
+
+.text-entry-label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.text-entry-row {
+  display: flex;
+  gap: 8px;
+}
+
+.text-entry-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--fill);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px; /* iPhone で入力欄が自動で拡大されないよう 16px 以上にする */
+}
+
+.text-entry-row .btn {
+  flex: 0 0 auto;
+  width: auto;
+  padding: 8px 18px;
+}
+
+.text-entry-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-2);
+}
+
+/* 文章入力の確認画面 */
+.text-input-card {
+  padding: 10px 16px;
+}
+
+.text-input-card textarea {
+  display: block;
+  width: 100%;
+  min-height: 3.2em;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 17px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.text-input-card textarea:focus {
+  outline: none;
+}
+
+.text-input-card:focus-within {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.text-privacy {
+  margin: 8px 4px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.tx-form > [data-role="result"] > .card {
+  margin-top: 16px;
+}
+
+.text-result {
+  padding: 14px 16px 10px;
+}
+
+.text-result.notice-card {
+  padding: 16px;
+}
+
+.text-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 6px;
+}
+
+.text-badges .badge {
+  margin-right: 0;
+  font-size: 12px;
+}
+
+.badge.is-target,
+.badge.is-question {
+  background: var(--fill);
+  color: var(--text-2);
+}
+
+.badge.is-kind {
+  background: var(--c-gray);
+  color: #fff;
+}
+
+.badge.is-kind[data-kind="expense"] {
+  background: var(--expense);
+}
+
+.badge.is-kind[data-kind="income"] {
+  background: var(--income);
+}
+
+.badge.is-kind[data-kind="transfer"] {
+  background: var(--c-blue);
+}
+
+.badge.is-kind[data-kind="invest"] {
+  background: var(--c-indigo);
+}
+
+.badge.is-check {
+  background: var(--c-orange);
+  color: #000;
+}
+
+.answer-amount {
+  margin: 2px 0 8px;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.answer-amount.needs-check {
+  font-size: 20px;
+  color: var(--text-2);
+}
+
+.preview-rows,
+.answer-rows {
+  border-top: 0.5px solid var(--separator);
+}
+
+.info-row.needs-check {
+  margin: 0 -8px;
+  padding-left: 8px;
+  padding-right: 8px;
+  border-radius: 8px;
+  background: rgba(255, 149, 0, 0.12);
+}
+
+.info-row .badge.is-check {
+  margin-right: 2px;
+  vertical-align: 1px;
+}
+
+.text-default {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-2);
+}
+
+.text-result .list-caption {
+  margin: 8px 0 4px;
+}
+
+.answer-link {
+  margin: 12px 0 6px;
+}
+
+.text-form .hint ul {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+.text-form .hint li + li {
+  margin-top: 4px;
+}
+
+.text-hint-title {
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+
+.text-dict {
+  margin-top: 12px;
+}
+
+.text-dict .dict-check {
+  margin-top: 0;
+}
+
+.text-actions {
+  margin-top: 16px;
+}
+
+.text-examples {
+  margin-top: 24px;
+}
+
+.text-examples .pill {
+  font-size: 14px;
+  text-align: left;
+}
+
+.text-examples .list-caption {
+  margin-top: 12px;
+}
+
+/* =============================================================
+   STEP 7：予定のラベル（色分け）・カレンダーの強化・小さいカレンダー
+   ============================================================= */
+
+/* ラベルの色：data-color の色を --cat に入れる（tint を付けた部品で使う） */
+.tint {
+  --cat: var(--c-gray);
+}
+.tint[data-color="red"] { --cat: var(--c-red); }
+.tint[data-color="orange"] { --cat: var(--c-orange); }
+.tint[data-color="yellow"] { --cat: var(--c-yellow); }
+.tint[data-color="green"] { --cat: var(--c-green); }
+.tint[data-color="mint"] { --cat: var(--c-mint); }
+.tint[data-color="teal"] { --cat: var(--c-teal); }
+.tint[data-color="cyan"] { --cat: var(--c-cyan); }
+.tint[data-color="blue"] { --cat: var(--c-blue); }
+.tint[data-color="indigo"] { --cat: var(--c-indigo); }
+.tint[data-color="purple"] { --cat: var(--c-purple); }
+.tint[data-color="pink"] { --cat: var(--c-pink); }
+.tint[data-color="brown"] { --cat: var(--c-brown); }
+.tint[data-color="gray"] { --cat: var(--c-gray); }
+
+/* ---------------- 月表示のマスの予定名 ---------------- */
+.cal-chips {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  align-self: stretch;
+  min-width: 0;
+  margin: 1px 0;
+}
+
+.cal-chip {
+  position: relative;
+  isolation: isolate;
+  display: block;
+  margin: 0 2px;
+  padding: 0 2px 0 3px;
+  border-left: 3px solid var(--cat);
+  border-radius: 3px;
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  letter-spacing: -0.02em;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.cal-chip::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--cat);
+  opacity: 0.22;
+}
+
+/* 何日も続く予定：前の日・次の日とつながって見えるように */
+.cal-chip.is-cont {
+  margin-left: -1px;
+  border-left-color: transparent;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.cal-chip.is-cont-next {
+  margin-right: -1px;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.cal-more {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 12px;
+  text-align: center;
+  color: var(--text-2);
+}
+
+@media (min-width: 600px) {
+  .cal-chip {
+    font-size: 11.5px;
+    line-height: 16px;
+  }
+
+  .cal-more {
+    font-size: 11px;
+  }
+}
+
+/* 色の説明の「予定」 */
+.legend-chip {
+  display: inline-block;
+  width: 14px;
+  height: 10px;
+  border-left: 3px solid var(--c-purple);
+  border-radius: 2px;
+  background: rgba(175, 82, 222, 0.22);
+}
+
+.cal-tip {
+  margin: 6px 8px 0;
+  text-align: center;
+}
+
+/* ---------------- 予定の行：ラベル・時刻 ---------------- */
+.label-tag {
+  position: relative;
+  isolation: isolate;
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 5px;
+  border-left: 3px solid var(--cat);
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 18px;
+  vertical-align: 1px;
+}
+
+.label-tag::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--cat);
+  opacity: 0.18;
+}
+
+.row-time {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 定期設定の種類の札「その他」 */
+.badge.tone-purple {
+  background: rgba(175, 82, 222, 0.16);
+  color: var(--c-purple);
+}
+
+/* ---------------- 入力画面：ラベルの選択 ---------------- */
+.label-field-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.text-link {
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.label-picker {
+  gap: 6px;
+  padding: 2px 0 6px;
+}
+
+.label-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 12px;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.label-pill[aria-pressed="true"] {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.label-pill[aria-pressed="true"] .cat-icon.is-dot {
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.label-none-mark {
+  width: 12px;
+  height: 12px;
+  border: 1.5px dashed currentColor;
+  border-radius: 50%;
+  opacity: 0.6;
+}
+
+/* ---------------- ラベルの一覧・編集 ---------------- */
+.label-item {
+  display: flex;
+  align-items: center;
+}
+
+.label-item > .row {
+  flex: 1;
+  min-width: 0;
+}
+
+.label-order {
+  display: flex;
+  gap: 6px;
+  padding-right: 12px;
+}
+
+.label-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin: 12px 0;
+}
+
+.label-preview .cal-chip {
+  display: inline-block;
+  min-width: 72px;
+  padding: 0 8px;
+  font-size: 13px;
+  line-height: 22px;
+}
+
+/* ---------------- 小さいカレンダー（ホーム・資産） ---------------- */
+.mini-cal {
+  margin-top: 12px;
+  padding: 4px 8px 12px;
+}
+
+.mini-cal-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.mini-cal-head .icon-btn {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.mini-cal-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mini-cal-head .pill-link {
+  margin-left: 4px;
+  border: 0;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.mini-cal-open {
+  margin-left: auto;
+  padding: 6px 4px;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.mini-cal-weekdays,
+.mini-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.mini-cal-weekdays {
+  padding: 2px 0 4px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.mini-cal-grid {
+  gap: 2px;
+}
+
+.mini-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  height: 42px;
+  padding: 3px 0 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.mini-cell:active {
+  background: var(--card-pressed);
+}
+
+@media (hover: hover) {
+  .mini-cell:hover {
+    background: var(--fill);
+  }
+}
+
+.mini-cell.is-selected {
+  background: var(--fill);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.mini-cell.is-other-month {
+  opacity: 0.38;
+}
+
+.mini-day {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.mini-cal-weekdays .is-sun,
+.mini-cell.is-sun .mini-day {
+  color: var(--c-red);
+}
+
+.mini-cal-weekdays .is-sat,
+.mini-cell.is-sat .mini-day {
+  color: var(--c-blue);
+}
+
+.mini-cell.is-today .mini-day {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+}
+
+.mini-dots {
+  display: flex;
+  gap: 2px;
+  height: 5px;
+}
+
+.mini-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--cat);
+}
+
+.mini-dot.is-record {
+  background: var(--text-3);
+}
+
+.mini-cal-day {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 0.5px solid var(--separator);
+}
+
+.mini-day-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0 4px 2px;
+}
+
+.mini-day-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.mini-day-sums {
+  display: flex;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mini-cal-day .list {
+  margin: 0 -8px;
+}
+
+.mini-empty {
+  margin: 6px 4px 0;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+.mini-cal-day .list-caption {
+  margin: 4px 4px 0;
+}
+
+.mini-cal-day .button-row {
+  margin-top: 10px;
+}
+
+/* ---------------- 文章入力：予定の質問の答え ---------------- */
+.schedule-sub {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.answer-amount.schedule-headline {
+  font-size: 26px;
+}
+
+.schedule-head-sub {
+  margin-left: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.schedule-days {
+  border-top: 0.5px solid var(--separator);
+}
+
+.schedule-day + .schedule-day {
+  margin-top: 4px;
+}
+
+.schedule-day-head {
+  margin: 10px 4px 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.schedule-day .list {
+  margin: 0 -8px;
+}
+
+.schedule-empty {
+  margin: 0;
+  padding: 10px 0 2px;
+  border-top: 0.5px solid var(--separator);
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+.schedule-links {
+  margin: 12px 0 6px;
+}
+
+/* =============================================================
+ * STEP 7-2：画像から入力
+ * ============================================================= */
+
+/* ホームの「画像から入力」 */
+.text-entry-image {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin: 10px -16px -12px;
+  padding: 10px 16px 12px;
+  border-top: 0.5px solid var(--separator);
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.text-entry-image span {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-2);
+}
+
+.image-types button {
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.image-pick {
+  margin-top: 12px;
+  padding: 12px 16px;
+  transition: box-shadow 0.15s;
+}
+
+.image-pick.is-drop {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.image-pick .button-row {
+  margin-top: 0;
+}
+
+.image-preview {
+  display: grid;
+  place-items: center;
+  margin-bottom: 12px;
+  padding: 6px;
+  border-radius: 10px;
+  background: var(--fill);
+}
+
+.image-preview-canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  width: auto;
+  height: auto;
+  border-radius: 6px;
+}
+
+.image-file-btn {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  cursor: pointer;
+}
+
+/* キーボードで「画像を選ぶ」に移動したとき、枠を表示する（ファイルの入力欄は見えないため） */
+.image-pick:has(#img-file:focus-visible) .image-file-btn {
+  box-shadow: 0 0 0 3px var(--accent);
+}
+
+.image-progress {
+  margin-top: 12px;
+}
+
+.image-progress p {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+.image-progress progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  accent-color: var(--accent);
+}
+
+.image-pick .list-caption {
+  margin: 10px 0 0;
+}
+
+.image-pc-note {
+  font-size: 12px;
+}
+
+@media (pointer: coarse) {
+  .image-pc-note {
+    display: none;
+  }
+}
+
+.image-result-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 18px 4px 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.image-result-head .badge {
+  margin: 0;
+  font-size: 12px;
+}
+
+.image-form .image-section,
+.image-form .image-items,
+.image-form .image-rows,
+.image-form .image-split,
+.image-form .image-notice {
+  margin-top: 12px;
+}
+
+.image-form .form-item.needs-check {
+  margin: 0 -16px;
+  padding: 0 16px;
+  background: rgba(255, 149, 0, 0.12);
+}
+
+.image-form .form-row > label .badge {
+  margin-right: 4px;
+}
+
+.image-field-note {
+  margin: 0;
+  padding: 0 0 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+.image-check-item {
+  padding: 10px 0 0;
+  border-top: 0.5px solid var(--separator);
+}
+
+.image-check-item .dict-check {
+  margin: 0 0 6px;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.image-check-item .dict-check input:disabled + span {
+  color: var(--text-3);
+}
+
+.image-hint {
+  line-height: 1.5;
+}
+
+.image-mode {
+  margin-top: 16px;
+}
+
+.image-mode button {
+  font-size: 14px;
+}
+
+/* 読み取った商品 */
+.image-items,
+.image-rows,
+.image-split {
+  padding: 12px 16px;
+}
+
+.image-items .card-title,
+.image-rows .card-title,
+.image-split .card-title {
+  margin: 0 0 8px;
+}
+
+.image-empty {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+.image-item {
+  padding: 6px 0;
+  border-top: 0.5px solid var(--separator);
+}
+
+.image-item.needs-check {
+  margin: 0 -16px;
+  padding: 6px 16px;
+  background: rgba(255, 149, 0, 0.12);
+}
+
+.image-item-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.image-item input,
+.image-item select,
+.image-row-edit input,
+.image-row-edit select {
+  min-width: 0;
+  min-height: 38px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--fill);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px; /* iPhone で入力欄が自動で拡大されないよう 16px 以上にする */
+}
+
+.image-item-name {
+  flex: 1 1 auto;
+}
+
+.image-item-amount {
+  flex: 0 0 96px;
+  width: 96px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.image-item-remove {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.image-item-category {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
+
+.image-add {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  border-top: 0.5px solid var(--separator);
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.image-add:disabled {
+  color: var(--text-3);
+}
+
+.image-sum {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.image-split .info-row small {
+  overflow-wrap: anywhere;
+}
+
+/* 銀行の入出金の行 */
+.image-row {
+  padding: 4px 0;
+  border-top: 0.5px solid var(--separator);
+}
+
+.image-row.needs-check {
+  margin: 0 -16px;
+  padding: 4px 16px;
+  background: rgba(255, 149, 0, 0.12);
+}
+
+.image-row-main {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.image-row-main input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.image-row-date {
+  color: var(--text-2);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.image-row-name {
+  overflow-wrap: anywhere;
+}
+
+.image-row-amount {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.image-row.is-disabled .image-row-main {
+  color: var(--text-3);
+  cursor: default;
+}
+
+.image-row.is-disabled .image-row-amount {
+  color: var(--text-3);
+}
+
+.image-row .image-field-note {
+  padding: 0 0 6px 28px;
+}
+
+.image-row-edit {
+  display: grid;
+  gap: 8px;
+  margin: 2px 0 10px 28px;
+}
+
+.image-row-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.image-row-edit label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.image-row-edit label .badge {
+  justify-self: start;
+}
+
+.image-row-edit input,
+.image-row-edit select {
+  width: 100%;
+}
+
+.image-row-edit input[type="text"][inputmode="numeric"] {
+  text-align: right;
+}
+
+/* 証券の商品 */
+.image-product-name {
+  margin: 0;
+  padding: 12px 0 8px;
+  border-bottom: 0.5px solid var(--separator);
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.image-product [data-role^="product-"] {
+  padding-top: 8px;
+  border-top: 0.5px solid var(--separator);
+}
+
+.image-caption {
+  margin: 10px 4px 0;
+}
+
+.image-dup {
+  margin-top: 12px;
+}
+
+.image-dup p {
+  margin: 0 0 4px;
+}
+
+.image-dup .dict-check {
+  color: var(--text);
+}
+
+.image-actions {
+  margin-top: 16px;
+}
+
+.image-raw {
+  margin: 18px 4px 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.image-raw summary {
+  cursor: pointer;
+  padding: 6px 0;
+}
+
+.image-raw pre {
+  max-height: 280px;
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border-radius: 10px;
+  background: var(--fill);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* =============================================================
+   STEP 8：予算・貯金目標
+   ============================================================= */
+
+/* 予算・目標の棒グラフ（濃い部分：使った金額／薄い部分：予定も含めた見込み） */
+.budget-bar {
+  position: relative;
+  height: 10px;
+  margin: 8px 0 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--fill);
+}
+
+.budget-bar > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: inherit;
+}
+
+.budget-bar-used {
+  background: var(--c-green);
+}
+
+.budget-bar-planned {
+  background: var(--c-green);
+  opacity: 0.3;
+}
+
+.budget-bar[data-level="warn"] > span {
+  background: var(--c-orange);
+}
+
+.budget-bar[data-level="over"] > span {
+  background: var(--danger);
+}
+
+.budget-bar[data-level="goal"] > span {
+  background: var(--accent);
+}
+
+.budget-row .budget-bar {
+  height: 7px;
+  margin: 6px 0 4px;
+}
+
+.budget-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.budget-head .badge {
+  margin-right: 0;
+}
+
+.budget-big {
+  margin: 2px 0 0;
+  font-size: 28px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.budget-big small {
+  margin-left: 4px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.budget-big.is-warn {
+  color: #c76a00;
+}
+
+.budget-big.is-over {
+  color: var(--expense);
+}
+
+.budget-nums {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+  font-size: 13px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.budget-forecast {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--fill);
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.budget-forecast strong {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.budget-alert {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.budget-alert.is-over {
+  color: var(--expense);
+  font-weight: 600;
+}
+
+.budget-alert.is-warn {
+  color: #c76a00;
+  font-weight: 600;
+}
+
+.month-card + .summary-card,
+.summary-card + .goal-home-card {
+  margin-top: 12px;
+}
+
+.goal-home-name {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.budget-setup-link {
+  margin: 10px 0 0;
+  text-align: center;
+  font-size: 15px;
+}
+
+.budget-setup-link a {
+  display: inline-block;
+  padding: 6px 10px;
+  text-decoration: none;
+}
+
+/* カテゴリー別予算の一覧 */
+.budget-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+.budget-row + .budget-row {
+  border-top: 0.5px solid var(--separator);
+}
+
+.budget-row > .cat-icon {
+  margin-top: 2px;
+}
+
+.budget-row-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.budget-row-top,
+.budget-row-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.budget-row-top .row-title {
+  min-width: 0;
+}
+
+.budget-row-amount {
+  flex: 0 0 auto;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.budget-row-amount small {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-2);
+}
+
+.budget-row-bottom {
+  font-size: 13px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.budget-state[data-level="warn"] {
+  color: #c76a00;
+  font-weight: 600;
+}
+
+.budget-state[data-level="over"] {
+  color: var(--expense);
+  font-weight: 600;
+}
+
+.budget-row .budget-forecast {
+  margin-top: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .budget-big.is-warn,
+  .budget-alert.is-warn,
+  .budget-state[data-level="warn"] {
+    color: var(--c-orange);
+  }
+}
+
+/* 貯金目標の一覧 */
+.goal-row {
+  min-height: 72px;
+}
+
+.goal-list li + li .goal-row::before {
+  left: 16px;
+}
+
+.goal-row-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.goal-rate {
+  flex: 0 0 auto;
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+.goal-rate.is-done {
+  color: var(--income);
+}
+
+.goal-row .budget-bar {
+  height: 7px;
+  margin: 6px 0 4px;
+}
+
+.goal-status {
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  font-weight: 600;
+}
+
+.goal-status.is-done {
+  background: rgba(52, 199, 89, 0.16);
+  color: var(--income);
+}
+
+.goal-status.is-overdue {
+  background: rgba(255, 149, 0, 0.16);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.goal-card .info-row:first-of-type {
+  margin-top: 8px;
+  border-top: 0.5px solid var(--separator);
+}
+
+.goal-history-row > :first-child small,
+.goal-history-row > :last-child small {
+  display: block;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.goal-history-row > :last-child small.is-income {
+  color: var(--income);
+}
+
+.goal-history-row > :last-child small.is-expense {
+  color: var(--expense);
+}
+
+/* 予算の設定画面 */
+.cat-icon.is-small {
+  width: 28px;
+  height: 28px;
+  font-size: 15px;
+}
+
+.budget-field-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.budget-unit {
+  flex: 0 0 auto;
+  font-size: 15px;
+  color: var(--text-2);
+}
+
+.budget-ref {
+  margin: -6px 0 8px;
+  font-size: 12px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.budget-ref.is-later {
+  margin-top: -4px;
+  color: var(--text);
+}
+
+.budget-sum:empty {
+  display: none;
+}
+
+.budget-sum .hint {
+  margin: 0 0 10px;
+}
+
+/* 貯金目標の登録画面 */
+.label-note {
+  margin-left: 4px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.goal-accounts {
+  padding: 4px 16px 8px;
+}
+
+.goal-account-group {
+  margin: 10px 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.goal-account {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  cursor: pointer;
+}
+
+.goal-account + .goal-account {
+  border-top: 0.5px solid var(--separator);
+}
+
+.goal-account input {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.goal-account-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.goal-account-name small {
+  display: block;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.goal-account-balance {
+  flex: 0 0 auto;
+  font-size: 14px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.goal-accounts .field-error:empty {
+  display: none;
+}
+
+.goal-current strong {
+  font-variant-numeric: tabular-nums;
+}
+
+/* =============================================================
+   STEP 9-1：バックアップ・復元・CSV出力
+   ============================================================= */
+
+/* ---------------- バックアップの種類（押すと保存） ---------------- */
+button.backup-row {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.backup-sub {
+  font-size: 12px;
+  white-space: normal; /* 件数が長いときは折り返して全部見せる */
+}
+
+.backup-badge {
+  margin: 0 0 0 6px;
+  background: var(--c-blue);
+  color: #fff;
+}
+
+.backup-save {
+  flex: 0 0 auto;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* ---------------- 取り扱いの注意 ---------------- */
+.backup-warning {
+  margin-top: 12px;
+  box-shadow: inset 4px 0 0 var(--c-orange);
+}
+
+.backup-warning-list {
+  margin: 6px 0 0;
+  padding-left: 1.2em;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.backup-warning-list li + li {
+  margin-top: 4px;
+}
+
+/* ---------------- ファイルを選ぶ ---------------- */
+.backup-file-btn {
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+/* キーボードで「ファイルを選ぶ」に移動したとき、枠を表示する（ファイルの入力欄は見えないため） */
+.backup-pick:has(#backup-file:focus-visible) .backup-file-btn {
+  box-shadow: 0 0 0 3px var(--accent);
+}
+
+/* ---------------- CSV出力 ---------------- */
+.csv-card .segmented {
+  margin-top: 0;
+}
+
+.csv-select {
+  display: block;
+  margin-top: 10px;
+}
+
+.csv-select select {
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--fill);
+  color: var(--text);
+  font: inherit;
+  font-size: 17px; /* 16px以上にしてiPhoneでの自動拡大を防ぐ */
+}
+
+.csv-summary {
+  margin: 10px 0 12px;
+  font-size: 14px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------- 復元の確認 ---------------- */
+.restore-file {
+  font-size: 13px;
+  word-break: break-all;
+}
+
+.restore-alert {
+  margin-top: 12px;
+  box-shadow: inset 4px 0 0 var(--danger);
+}
+
+.restore-alert .notice-title {
+  color: var(--danger);
+}
+
+.restore-alert .notice-text {
+  margin-bottom: 0;
+}
+
+.restore-table-card {
+  padding: 4px 12px;
+  overflow-x: auto;
+}
+
+.restore-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.restore-table th,
+.restore-table td {
+  padding: 8px 4px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.restore-table thead th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.restore-table thead th:first-child {
+  text-align: left;
+}
+
+.restore-table tbody th {
+  font-weight: 400;
+  text-align: left;
+  white-space: normal;
+}
+
+.restore-table tbody th small {
+  display: block;
+  font-size: 11px;
+  color: var(--text-2);
+}
+
+.restore-table tbody tr + tr > * {
+  border-top: 0.5px solid var(--separator);
+}
+
+.restore-table tr.is-diff > * {
+  background: rgba(255, 149, 0, 0.14);
+}
+
+.restore-table td.is-warn {
+  color: var(--c-orange);
+  font-weight: 700;
+}
+
+.restore-note {
+  white-space: pre-line;
+}
+
+.btn-danger {
+  background: var(--danger);
+  color: #fff;
+}
+
+/* ---------------- ホームのお知らせ ---------------- */
+.backup-reminder {
+  margin: 0 0 12px; /* 下の「文章で入力」と同じ間隔 */
+  padding: 12px 16px;
+  box-shadow: inset 4px 0 0 var(--c-blue);
+}
+
+.backup-reminder-text {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.backup-reminder-text small {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-2);
+}
+
+.backup-reminder-actions {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.backup-reminder-actions .btn-secondary {
+  padding: 8px 18px;
+}
+
+/* =============================================================
+   STEP 9-2：グラフ・分析
+   ============================================================= */
+.analysis-controls .segmented {
+  margin-top: 0;
+}
+
+.analysis-controls .month-switcher {
+  margin-top: 10px;
+}
+
+.month-switcher button.icon-btn {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.month-switcher button.icon-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.month-switcher button.pill-link {
+  border: 0;
+  color: var(--accent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.summary-strip.is-two {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.view-analysis .refund-line {
+  margin: 8px 4px 0;
+}
+
+.chart-card {
+  margin-top: 12px;
+  padding: 12px 12px 4px;
+}
+
+.chart-title {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+/* グラフの高さ（軸の文字も、この中に描かれる） */
+.chart-box {
+  position: relative;
+  height: 240px;
+}
+
+.chart-box canvas {
+  display: block;
+}
+
+.chart-note {
+  margin: 4px 0 8px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.chart-table {
+  margin-top: 6px;
+  border-top: 0.5px solid var(--separator);
+}
+
+.chart-table summary {
+  padding: 10px 0;
+  color: var(--accent);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.data-table th,
+.data-table td {
+  padding: 7px 4px;
+  text-align: right;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.data-table thead th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  white-space: normal; /* 見出しは折り返してよい（金額は折り返さない） */
+}
+
+.data-table thead th:first-child,
+.data-table tbody th {
+  text-align: left;
+}
+
+.data-table tbody th {
+  font-weight: 400;
+  white-space: normal;
+}
+
+.data-table tbody tr > * {
+  border-top: 0.5px solid var(--separator);
+}
+
+.data-table small {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-2);
+}
+
+.is-muted {
+  color: var(--text-2);
+}
+
+/* カテゴリー別支出（金額の大きい順の横棒） */
+.cat-rank {
+  padding: 12px 16px;
+}
+
+.cat-rank-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+
+.cat-rank-total strong {
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cat-rank-total span {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.cat-rank-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cat-rank-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 0;
+}
+
+.cat-rank-row + .cat-rank-row {
+  border-top: 0.5px solid var(--separator);
+}
+
+.cat-rank-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.cat-rank-top,
+.cat-rank-bottom {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cat-rank-top .row-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cat-rank-amount {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cat-rank-bar {
+  display: block;
+  height: 8px;
+  margin: 6px 0 4px;
+  border-radius: 4px;
+  background: var(--fill);
+  overflow: hidden;
+}
+
+.cat-rank-bar span {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 4px;
+  background: var(--chart-orange);
+}
+
+.cat-rank-bottom {
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 比較の表 */
+.compare-card {
+  padding: 4px 12px;
+}
+
+.compare-table thead th {
+  vertical-align: bottom;
+}
+
+.compare-table thead th small {
+  font-weight: 400;
+}
+
+.compare-table tbody th {
+  white-space: normal;
+  min-width: 5.5em;
+}
+
+.compare-table tr.compare-group > th {
+  padding-top: 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.compare-table .cmp-cat {
+  padding-left: 0.5em;
+}
+
+@media (max-width: 400px) {
+  .chart-box {
+    height: 220px;
+  }
+
+  .data-table {
+    font-size: 12px;
+  }
+
+  .data-table th,
+  .data-table td {
+    padding: 6px 3px;
+  }
+}
+
+/* =============================================================
+ * STEP 9-3：アプリとして使う（ホーム画面への追加・オフライン）
+ * ============================================================= */
+
+/* 手順（番号付き）・説明の箇条書き */
+.guide-steps,
+.guide-list {
+  margin: 0;
+  padding-left: 1.4em;
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.guide-steps li + li,
+.guide-list li + li {
+  margin-top: 6px;
+}
+
+.guide-steps + .install-link {
+  margin-top: 14px;
+}
+
+.guide-now {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--fill);
+  font-size: 14px;
+}
+
+.view-install code,
+.share-card code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--fill);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+/* 開いているアドレス（長いので小さめに、途中で折り返す） */
+.install-address {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.install-action {
+  margin: 4px 0 12px;
+}
+
+.install-link {
+  display: grid;
+  place-items: center;
+}
+
+.view-install .backup-warning {
+  margin-top: 12px;
+}
+
+/* バックアップ画面：共有メニューで保存（iPhone向け） */
+.share-card {
+  margin-top: 12px;
+}
+
+/* 動きを減らす設定の端末では、アニメーションを止める */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
