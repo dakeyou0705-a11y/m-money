@@ -10,6 +10,8 @@
 // ・「カレンダーを開く」で、いつもの大きいカレンダー画面へ移ります。
 //
 // 予定・記録の数え方は、大きいカレンダーと同じ（js/calendar.js の buildDayMap）です。
+// 【選んだ日付で記録する】今日以外の日付を選んでいるときは、その画面の「支出」「収入」「振替」「投資」や
+//   下の「＋」で開く入力画面に、その日付が入ります（data-record-date に日付を置き、app.js が読み取る）。
 // =============================================================
 
 import { WEEKDAY_LABELS, buildDayMap, buildUpcoming, emptyDay, monthGrid, monthKeyOf, weekdayOf } from '../calendar.js';
@@ -50,6 +52,22 @@ export async function addOnDate(date) {
   else if (choice === 'shift') location.hash = `#/shift/new/${date}`;
 }
 
+/**
+ * 【選んだ日付で記録する】記録ボタンの下のお知らせ（今日以外の日付を選んでいるときだけ表示）
+ * buttons：その画面のボタンの名前（例：「支出」「収入」「振替」）
+ */
+export const recordDateHintHTML = () => '<p class="record-date-hint" data-role="record-date-hint" aria-live="polite" hidden></p>';
+
+export function showRecordDateHint(root, date, today, buttons) {
+  const el = root.querySelector('[data-role="record-date-hint"]');
+  if (!el) return;
+  const picked = date !== today;
+  el.hidden = !picked;
+  el.textContent = picked
+    ? `📅 ${formatDateLabel(date, { withYear: date.slice(0, 4) !== today.slice(0, 4) })}を選んでいます。${buttons}と下の「＋」は、この日付で入力画面を開きます。`
+    : '';
+}
+
 // 画面ごとに、選んでいた日付を覚えておく（予定の画面から戻ったときに、同じ日を表示するため）
 const remembered = new Map();
 
@@ -61,8 +79,9 @@ export function miniCalendarHTML(id) {
 /**
  * 小さいカレンダーを表示する
  * id：画面の名前（'home' / 'assets'）… 選んでいた日付を画面ごとに覚えておくため
+ * onSelect：選んでいる日付が決まった・変わったときに呼ぶ（選んだ日付, 今日）
  */
-export function mountMiniCalendar(root, { id, transactions, plans, shifts }) {
+export function mountMiniCalendar(root, { id, transactions, plans, shifts, onSelect = null }) {
   const container = root.querySelector(`[data-mini-cal="${id}"]`);
   if (!container) return;
   const today = todayString();
@@ -76,6 +95,10 @@ export function mountMiniCalendar(root, { id, transactions, plans, shifts }) {
 
   function render({ focus = false } = {}) {
     remembered.set(id, { selected: state.selected, today });
+    // 今日以外を選んでいるときは、この画面から開く入力画面にその日付を入れる（app.js の recordDateOnScreen）
+    if (state.selected !== today) container.dataset.recordDate = state.selected;
+    else delete container.dataset.recordDate;
+    onSelect?.(state.selected, today);
     const monthKey = monthKeyOf(state.selected);
     container.innerHTML = `
       <div class="mini-cal-head">

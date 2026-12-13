@@ -11,6 +11,9 @@
 //       - 残高を一度も記録していない期間は「記録なし」（グラフに線を描かない）
 //     予算 … budgets.js の computeBudgetReport（予算の画面と同じ。実績だけで計算）
 //     貯金目標 … goals.js の savingsFromAssets（予算・貯金目標の画面と同じ）
+//     来月末の見込み … nextMonthForecast（資産の推移の点線）【シフトの給料の見込み】
+//       - 給料の見込みは jobs.js の buildPayrolls（シフト・給料の画面と同じ）
+//       - カードの引き落とし予定は cards.js の buildStatements（カードの画面と同じ）
 //
 // 期間の表し方：{ type: 'month' | 'year', key: '2026-12' | '2026' }
 // =============================================================
@@ -18,8 +21,11 @@
 import { getAccounts, getHoldings, kindInfo, listAllSnapshots } from './assets.js';
 import { computeAssets } from './balances.js';
 import { budgetStatus, computeBudgetReport } from './budgets.js';
+import { buildStatements, dueDateFor, findCard, statementMonthFor, unpaidStatements } from './cards.js';
 import { findCategory } from './categories.js';
 import { getGoals, savingsFromAssets } from './goals.js';
+import { buildPayrolls, listAllShifts, unpaidPayrolls } from './jobs.js';
+import { listAllPlans } from './plans.js';
 import { listAllTransactions, summarize } from './transactions.js';
 import { dayOfMonth, shiftMonth, todayString } from './utils.js';
 
@@ -30,14 +36,14 @@ export const YEAR_SPAN = 5; // 年別のグラフに出す年数
 
 /** 集計に使うデータをまとめて読み込む（読むだけ） */
 export async function loadAnalysisData() {
-  const [transactions, snapshots] = await Promise.all([listAllTransactions(), listAllSnapshots()]);
+  const [transactions, snapshots, plans, shifts] = await Promise.all([listAllTransactions(), listAllSnapshots(), listAllPlans(), listAllShifts()]);
   const byMonth = new Map(); // '2026-12' → その月の取引
   for (const t of transactions) {
     const key = t.date.slice(0, 7);
     if (!byMonth.has(key)) byMonth.set(key, []);
     byMonth.get(key).push(t);
   }
-  return { transactions, snapshots, accounts: getAccounts(), holdings: getHoldings(), byMonth };
+  return { transactions, snapshots, plans, shifts, accounts: getAccounts(), holdings: getHoldings(), byMonth };
 }
 
 /* ---------------- 期間 ---------------- */
@@ -155,6 +161,64 @@ export function assetSeries(data, type, keys, today = todayString()) {
       unrealizedGain: holdingRecorded ? t.unrealizedGain : null,
     };
   });
+}
+
+/* ---------------- 来月末の見込み【シフトの給料の見込み】 ---------------- */
+
+/**
+ * 来月末の総資産の見込み（グラフ・分析の「資産の推移」の点線）
+ *
+ *   今日の総資産（資産の画面と同じ）
+ *   ＋ 先の日付で記録した分 … 来月末までの日付で、もう記録してある収支など（来月末の日付で資産の画面と同じ計算をした差）
+ *   ＋ バイトの給料の見込み … まだ実際の給料を入力していない締め分（シフトから計算）で、給料日が来月末までのもの
+ *   ＋ 予定の収入 − 予定の支出 … まだ実績にしていない予定で、日付が来月末までのもの
+ *        （クレジットカード払いの予定は、そのカードの引き落とし日で数える）
+ *   − カードの引き落とし予定 … まだ引き落としを記録していない締め分で、引き落とし日が来月末までのもの
+ *
+ * ・日付を過ぎて、まだ記録していないもの（給料日・予定日・引き落とし日を過ぎたもの）も含める（overdue: true）。
+ * ・振替・投資・その他の予定と、金額のない予定は含めない（資産の中での移動、または金額が分からないため）。
+ * ・データは何も変えない（見るだけ）。
+ *
+ * 戻り値：資産を記録していなければ null。
+ *   { key（来月）, date（来月末）, current（今日の総資産）, recorded（先の日付で記録した分）,
+ *     payroll, planIncome, planExpense, card（それぞれの合計。支出・引き落としも正の数）, total（見込み）,
+ *     items: [{ type: 'payroll' | 'plan' | 'card', date, amount（増える＋／減る−）, overdue, payroll | plan | statement }] }
+ */
+export function nextMonthForecast(data, today = todayString()) {
+  const now = assetsAt(data, today);
+  if (!now.any) return null;
+  const key = shiftMonth(today.slice(0, 7), 1);
+  const date = dayOfMonth(key, 31); // 来月の最後の日
+  const current = now.assets.totals.total;
+  const recorded = computeAssets(data, date).totals.total - current;
+  const items = [];
+
+  // バイトの給料の見込み（シフト・給料の画面と同じ計算）
+  for (const p of unpaidPayrolls(buildPayrolls(data.shifts || [], data.transactions, { today }))) {
+    if (p.payDate <= date) items.push({ type: 'payroll', date: p.payDate, amount: p.estimate, overdue: p.payDate < today, payroll: p });
+  }
+
+  // 予定の収入・支出（実績にしていないもの）
+  for (const plan of data.plans || []) {
+    if (plan.status === 'done' || !plan.amount || (plan.kind !== 'income' && plan.kind !== 'expense')) continue;
+    const card = plan.kind === 'expense' && plan.paymentMethod === 'credit' ? findCard(plan.cardId) : null;
+    const when = card ? dueDateFor(card, statementMonthFor(card, plan.date)) : plan.date; // カード払いは引き落とし日
+    if (when > date) continue;
+    items.push({ type: 'plan', date: when, amount: plan.kind === 'income' ? plan.amount : -plan.amount, overdue: plan.date < today, plan });
+  }
+
+  // カードの引き落とし予定（カードの画面と同じ計算）
+  for (const s of unpaidStatements(buildStatements(data.transactions, { today }))) {
+    if (s.dueDate <= date) items.push({ type: 'card', date: s.dueDate, amount: -s.amount, overdue: s.dueDate < today, statement: s });
+  }
+
+  items.sort((a, b) => a.date.localeCompare(b.date) || b.amount - a.amount);
+  const sumOf = (fn) => items.filter(fn).reduce((sum, i) => sum + Math.abs(i.amount), 0);
+  const payroll = sumOf((i) => i.type === 'payroll');
+  const planIncome = sumOf((i) => i.type === 'plan' && i.amount > 0);
+  const planExpense = sumOf((i) => i.type === 'plan' && i.amount < 0);
+  const card = sumOf((i) => i.type === 'card');
+  return { key, date, current, recorded, payroll, planIncome, planExpense, card, total: current + recorded + payroll + planIncome - planExpense - card, items };
 }
 
 /* ---------------- 投資損益 ---------------- */

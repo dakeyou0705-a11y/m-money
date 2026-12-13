@@ -43,15 +43,28 @@ export function entryKindSwitchHTML(current, allowed = ENTRY_KINDS.map((k) => k.
  *   accountId などが undefined のときは、入力画面のいつもの初期値を使う
  */
 let carried = null;
+let carriedAge = 0; // 引き継いだあと、何回画面が切り替わったか
 
 export function carryOver(values) {
   carried = values;
+  carriedAge = 0;
 }
 
 export function takeCarried() {
   const values = carried || {};
   carried = null;
   return values;
+}
+
+/*
+ * 画面が切り替わるたびに app.js が呼ぶ。引き継いだ内容は「すぐ次の画面」だけで使い、
+ * 受け取られなかったとき（例：投資商品がまだなくて、投資の入力画面が開けなかった）は捨てる。
+ * （あとで別の画面から開いた入力画面に、古い日付・金額が入らないように）
+ */
+export function expireCarried() {
+  if (!carried) return;
+  carriedAge += 1;
+  if (carriedAge > 1) carried = null;
 }
 
 /* ---------------- 画面の部品 ---------------- */

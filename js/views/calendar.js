@@ -115,6 +115,9 @@ export async function renderCalendar(root, ctx) {
     if (location.hash.startsWith('#/calendar')) {
       history.replaceState(history.state, '', `#/calendar/${state.mode}/${state.date}`);
     }
+    // 今日以外を選んでいるときは、下の「＋」で開く入力画面にその日付を入れる（app.js の recordDateOnScreen）
+    if (state.date !== today) root.dataset.recordDate = state.date;
+    else delete root.dataset.recordDate;
 
     els.mode.querySelectorAll('[data-mode]').forEach((btn) => {
       btn.setAttribute('aria-pressed', String(btn.dataset.mode === state.mode));

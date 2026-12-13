@@ -4684,6 +4684,117 @@ button.backup-row {
   margin-top: 12px;
 }
 
+/* =============================================================
+ * 選んだ日付で記録する ／ 来月末の見込み（シフトの給料の見込み）
+ * ============================================================= */
+
+/* ホーム・資産：カレンダーで今日以外の日付を選んでいるときのお知らせ */
+.record-date-hint {
+  margin: 8px 4px 0;
+  font-size: 13px;
+  color: var(--accent);
+}
+
+/* グラフ・分析：来月末の見込みの内訳 */
+.forecast-card {
+  margin-top: 12px;
+  padding: 14px 16px 6px;
+}
+
+.forecast-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.forecast-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.forecast-date {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.forecast-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 4px 0 8px;
+}
+
+.forecast-total strong {
+  font-size: 24px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.forecast-change {
+  font-size: 13px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.forecast-rows {
+  margin: 0;
+  border-top: 0.5px solid var(--separator);
+}
+
+.forecast-rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  font-size: 14px;
+}
+
+.forecast-rows > div + div {
+  border-top: 0.5px solid var(--separator);
+}
+
+.forecast-rows dt {
+  min-width: 0;
+  color: var(--text-2);
+}
+
+.forecast-rows dd {
+  margin: 0;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.forecast-note {
+  margin: 6px 0 8px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.forecast-items {
+  border-top: 0.5px solid var(--separator);
+}
+
+.forecast-items summary {
+  padding: 10px 0;
+  color: var(--accent);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.forecast-items h4 {
+  margin: 8px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.forecast-items .list {
+  margin: 0 -16px;
+}
+
 /* 動きを減らす設定の端末では、アニメーションを止める */
 @media (prefers-reduced-motion: reduce) {
   *,

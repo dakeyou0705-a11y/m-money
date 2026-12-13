@@ -39,6 +39,9 @@
 //   #/backup/restore          復元の確認（ファイルの中身を確認してから復元する）【STEP 9-1】
 //   #/analysis[/month|year/<2026-12|2026>] グラフ・分析【STEP 9-2】
 //   #/install                 アプリとして使う（ホーム画面への追加・オフライン・データの引っ越しの案内）【STEP 9-3】
+//
+// 【選んだ日付で記録する】ホーム・資産の小さいカレンダーや、カレンダーの画面で今日以外の日付を選んでいるとき、
+//   その画面の「支出」「収入」「振替」「投資」ボタンや下の「＋」を押すと、選んだ日付を入れた入力画面を開きます。
 // =============================================================
 
 import { openDB, requestPersistentStorage } from './db.js';
@@ -54,7 +57,8 @@ import { loadGoals } from './goals.js';
 import { listenForRestore, takeRestoreMessage } from './backup.js';
 import { getTransaction } from './transactions.js';
 import { closeAllDialogs, showToast } from './ui.js';
-import { escapeHTML } from './utils.js';
+import { escapeHTML, isValidDateString } from './utils.js';
+import { carryOver, expireCarried } from './views/form-common.js';
 import { renderHome } from './views/home.js';
 import { renderHistory } from './views/history.js';
 import { renderAssets } from './views/assets.js';
@@ -192,6 +196,19 @@ const scrollPositions = new Map(); // 画面ごとのスクロール位置（入
 
 // 「戻る」でアプリの外に出てしまわないよう、アプリ内で何画面進んだかを覚えておく
 let currentDepth = 0;
+
+/*
+ * 【選んだ日付で記録する】
+ * 新しい記録を入力する画面へのリンク（日付などを指定していないもの）。
+ * カードの引き落とし・給料・予定から開く入力画面は、それぞれの日付を使うので対象にしない。
+ */
+const NEW_RECORD_LINKS = new Set(['#/add', '#/add/expense', '#/add/income', '#/add/transfer', '#/add/invest']);
+
+/** 表示中の画面で選んでいる日付（今日以外を選んでいるときだけ。カレンダーが data-record-date に置く） */
+function recordDateOnScreen() {
+  const date = appEl.querySelector('[data-record-date]')?.dataset.recordDate;
+  return isValidDateString(date) ? date : null;
+}
 let replacing = false;
 
 history.scrollRestoration = 'manual';
@@ -256,6 +273,7 @@ async function runRecurringTasks() {
 /** 今のURLに合った画面を表示する */
 async function render() {
   const token = ++renderToken;
+  expireCarried(); // 前の画面へ引き継いだ内容が、受け取られずに残っていたら捨てる
   await runRecurringTasks(); // 今日の分が済んでいれば、すぐに終わる
   const { name, params, route } = parseRoute();
 
@@ -376,6 +394,14 @@ async function start() {
   // スマホでアプリに戻ってきたとき、日付が変わっていれば定期設定の予定を作る（入力中の画面はそのまま）
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') runRecurringTasks();
+  });
+
+  // 「支出」「収入」「振替」「投資」や下の「＋」を押したとき、カレンダーで選んでいる日付を入力画面へ引き継ぐ
+  document.addEventListener('click', (event) => {
+    const link = event.target.closest?.('a[href]');
+    if (!link || !NEW_RECORD_LINKS.has(link.getAttribute('href'))) return;
+    const date = recordDateOnScreen();
+    if (date) carryOver({ date });
   });
 
   window.addEventListener('hashchange', (event) => {

@@ -4,7 +4,7 @@
 // ・上の「月別／年別」と ‹ › で期間を選ぶと、下のグラフ・表がすべてその期間に切り替わります。
 //     月別：選んだ月までの12か月 ／ 年別：選んだ年までの5年（データのある最初の期間から）
 // ・表示する内容（仕様書「11. グラフ・分析機能」）
-//     収支（月別の収入・支出・収支）、資産の推移（総資産・現金・銀行預金・投資資産）、
+//     収支（月別の収入・支出・収支）、資産の推移（総資産・現金・銀行預金・投資資産。今月を表示しているときは来月末の見込みを点線で）、
 //     カテゴリー別支出、投資損益、予算の使用状況、貯金目標の達成率、比較（前月・前年同月・前年）
 // ・どのグラフも「数値を表で見る」で、正確な金額を確認できます。
 // ・この画面は見るだけです。データは何も変えず、何も保存しません。
@@ -26,6 +26,7 @@ import {
   hasInvestments,
   isValidYearKey,
   loadAnalysisData,
+  nextMonthForecast,
   periodEndDate,
   periodLimits,
   realizedGainOf,
@@ -34,8 +35,11 @@ import {
 } from '../analysis.js';
 import { barDataset, baseOptions, chartTheme, lineDataset, loadChartLibrary } from '../charts.js';
 import { findCategory } from '../categories.js';
-import { escapeHTML, formatMonthLabel, formatYen, isValidMonthKey, todayString } from '../utils.js';
-import { ICONS, categoryIcon, detailNavHTML, emptyState } from './components.js';
+import { escapeHTML, formatDateLabel, formatMonthLabel, formatYen, isValidMonthKey, todayString } from '../utils.js';
+import { ICONS, categoryIcon, detailNavHTML, emptyState, planRow } from './components.js';
+import { payrollRow } from './shifts.js';
+import { statementRow } from './card-detail.js';
+import { getJobs } from '../jobs.js';
 import { budgetBadgeHTML, budgetBarHTML, goalBarHTML, remainingText } from './budget.js';
 
 const TYPES = [
@@ -273,6 +277,12 @@ export async function renderAnalysis(root, ctx) {
     const change = last.total !== null && prev.total !== null ? last.total - prev.total : null;
     const asOf = last.date === today ? '今日' : `${periodLabel(state.type, state.key)}末`;
 
+    // 来月末の見込み（月別で今月を表示しているときだけ。点線で1か月先へ延ばす）【シフトの給料の見込み】
+    const forecast = state.type === 'month' && state.key === currentKey('month', today) && last.total !== null ? nextMonthForecast(data, today) : null;
+    const chartLabels = forecast ? axisLabels('month', [...keys, forecast.key]) : labels;
+    const chartTitles = forecast ? [...titles, `${periodLabel('month', forecast.key)}末（見込み）`] : titles;
+    const pad = (values) => (forecast ? [...values, null] : values); // 見込みの月は、記録の線を描かない
+
     const lines = [
       { field: 'total', label: '総資産', color: 'blue', width: 3 },
       { field: 'cash', label: '現金', color: 'orange' },
@@ -281,14 +291,27 @@ export async function renderAnalysis(root, ctx) {
     ].filter((l) => series.some((p) => p[l.field] !== null)); // 記録のない項目は出さない（色は項目ごとに決まっていて変わらない）
     specs.push({
       id: 'assets',
-      build: (theme) => ({
-        data: { labels, datasets: lines.map((l) => lineDataset(l.label, series.map((p) => p[l.field]), theme[l.color], theme, { width: l.width || 2 })) },
-        options: baseOptions(theme, { titles }),
-      }),
+      build: (theme) => {
+        const datasets = lines.map((l) => lineDataset(l.label, pad(series.map((p) => p[l.field])), theme[l.color], theme, { width: l.width || 2 }));
+        const options = baseOptions(theme, { titles: chartTitles });
+        if (forecast) {
+          // 今日の総資産から、来月末の見込みまでを点線でつなぐ（凡例は「総資産」のすぐ後ろ）
+          const values = [...series.map((p, i) => (i === series.length - 1 ? p.total : null)), forecast.total];
+          datasets.splice(1, 0, lineDataset('総資産（見込み）', values, theme.blue, theme, { dashed: true }));
+          // ツールチップ：見込みの月は見込みだけ、ほかの月は見込みの線を出さない（今日の点は「総資産」と同じ金額のため）
+          const forecastIndex = series.length;
+          options.plugins.tooltip.filter = (item) => (item.dataIndex === forecastIndex ? item.raw !== null && item.raw !== undefined : !item.dataset.forecast);
+        }
+        return { data: { labels: chartLabels, datasets }, options };
+      },
     });
+    const muted = (text) => `<span class="is-muted">${text}</span>`;
     const table = tableHTML({
       head: [state.type === 'year' ? '年末' : '月末', ...lines.map((l) => l.label)],
-      rows: series.map((p) => [escapeHTML(p.date === today ? `${periodLabel(state.type, p.key)}（今日）` : periodLabel(state.type, p.key)), ...lines.map((l) => (p[l.field] === null ? '<span class="is-muted">記録なし</span>' : formatYen(p[l.field])))]),
+      rows: [
+        ...series.map((p) => [escapeHTML(p.date === today ? `${periodLabel(state.type, p.key)}（今日）` : periodLabel(state.type, p.key)), ...lines.map((l) => (p[l.field] === null ? muted('記録なし') : formatYen(p[l.field])))]),
+        ...(forecast ? [[escapeHTML(`${periodLabel('month', forecast.key)}（見込み）`), ...lines.map((l) => (l.field === 'total' ? formatYen(forecast.total) : muted('—')))]] : []),
+      ],
     });
     return `
       <section aria-labelledby="an-assets">
@@ -298,8 +321,70 @@ export async function renderAnalysis(root, ctx) {
           <div><span class="stat-label">${prevName(state.type)}末との差</span><span class="stat-value small">${change === null ? '—' : diffText(change)}</span></div>
         </div>
         ${chartCardHTML({ id: 'assets', label: '資産の推移', table })}
-        <p class="list-caption">資産の画面と同じ計算で、${state.type === 'year' ? '年末' : '月末'}の金額です（${state.type === 'year' ? '今年' : '今月'}は今日の金額）。残高を記録する前の期間は線を表示しません。総資産には、その他資産（電子マネーなど）も含みます。投資資産 ＝ 証券口座の預り金 ＋ 投資商品の評価額。</p>
+        ${forecast ? forecastCardHTML(forecast) : ''}
+        <p class="list-caption">資産の画面と同じ計算で、${state.type === 'year' ? '年末' : '月末'}の金額です（${state.type === 'year' ? '今年' : '今月'}は今日の金額）。残高を記録する前の期間は線を表示しません。総資産には、その他資産（電子マネーなど）も含みます。投資資産 ＝ 証券口座の預り金 ＋ 投資商品の評価額。${
+          forecast ? '' : '月別で今月を表示しているときは、来月末の見込みを点線で表示します。'
+        }</p>
       </section>`;
+  }
+
+  /** 来月末の見込みの内訳【シフトの給料の見込み】 */
+  function forecastCardHTML(f) {
+    const groups = [
+      { type: 'payroll', sign: '＋', label: 'バイトの給料の見込み', amount: f.payroll, tone: 'is-income', test: (i) => i.type === 'payroll' },
+      { type: 'income', sign: '＋', label: '予定の収入', amount: f.planIncome, tone: 'is-income', test: (i) => i.type === 'plan' && i.amount > 0 },
+      { type: 'expense', sign: '−', label: '予定の支出', amount: f.planExpense, tone: 'is-expense', test: (i) => i.type === 'plan' && i.amount < 0 },
+      { type: 'card', sign: '−', label: 'カードの引き落とし予定', amount: f.card, tone: 'is-expense', test: (i) => i.type === 'card' },
+    ].map((g) => ({ ...g, items: f.items.filter(g.test) }));
+    const hasJobs = getJobs().length > 0;
+    // 給料の見込みの行はいつも出す（ほかの行は、入れるものがあるときだけ）
+    const shown = groups.filter((g) => g.items.length || g.type === 'payroll');
+    const overdue = f.items.filter((i) => i.overdue).length;
+    const rowOf = (i) => (i.type === 'payroll' ? payrollRow(i.payroll) : i.type === 'card' ? statementRow(i.statement) : planRow(i.plan, { showDate: true, today }));
+    const change = f.total - f.current;
+    return `
+      <div class="card forecast-card" aria-labelledby="an-forecast">
+        <div class="forecast-head">
+          <h3 id="an-forecast">来月末の見込み</h3>
+          <span class="forecast-date">${escapeHTML(formatDateLabel(f.date, { withYear: f.date.slice(0, 4) !== today.slice(0, 4) }))}</span>
+        </div>
+        <p class="forecast-total"><strong>${formatYen(f.total)}</strong><span class="forecast-change">今日から ${diffText(change)}</span></p>
+        <dl class="forecast-rows">
+          <div><dt>今日の総資産</dt><dd>${formatYen(f.current)}</dd></div>
+          ${f.recorded ? `<div><dt>${f.recorded > 0 ? '＋' : '−'} 先の日付で記録した分</dt><dd>${formatYen(f.recorded, { sign: true })}</dd></div>` : ''}
+          ${shown
+            .map(
+              (g) =>
+                `<div><dt>${g.sign} ${escapeHTML(g.label)}${g.items.length ? `（${g.items.length}件）` : ''}</dt><dd class="${g.amount ? g.tone : ''}">${
+                  g.amount ? formatYen(g.sign === '＋' ? g.amount : -g.amount, { sign: true }) : formatYen(0)
+                }</dd></div>`,
+            )
+            .join('')}
+        </dl>
+        ${
+          !f.items.find((i) => i.type === 'payroll')
+            ? `<p class="forecast-note">${
+                hasJobs
+                  ? '来月末までに受け取る給料の見込みはありません。<a href="#/shifts">シフト・給料</a>の画面でシフトを登録すると、給料日の見込みが入ります。'
+                  : '<a href="#/shifts">シフト・給料</a>の画面でバイト先とシフトを登録すると、給料の見込みが入ります。'
+              }</p>`
+            : ''
+        }
+        ${
+          f.items.length
+            ? `<details class="forecast-items">
+                <summary>見込みに入れたものを見る（${f.items.length}件）</summary>
+                ${shown
+                  .filter((g) => g.items.length)
+                  .map((g) => `<h4>${g.sign} ${escapeHTML(g.label)}</h4><ul class="list">${g.items.map(rowOf).join('')}</ul>`)
+                  .join('')}
+              </details>`
+            : ''
+        }
+      </div>
+      <p class="list-caption">点線は、今日の総資産に、来月末（${escapeHTML(formatDateLabel(f.date))}）までの給料の見込み（シフトから計算）・予定の収入と支出・カードの引き落とし予定を足し引きした見込みです。まだ記録していないものだけを数えます${
+        overdue ? `（日付を過ぎてまだ記録していないもの${overdue}件を含みます。受け取った・払ったものは記録すると、見込みが正しくなります）` : ''
+      }。クレジットカード払いの予定は、カードの引き落とし日で数えます。振替・投資・その他の予定と、金額が未定の予定は含みません。給料を定期設定の「収入」にも登録していると、二重に数えます。</p>`;
   }
 
   // ---------- 3. カテゴリー別支出 ----------

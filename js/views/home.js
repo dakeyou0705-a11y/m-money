@@ -4,6 +4,7 @@
 // 【STEP 7】ボタンの下に小さい月カレンダーを置きます（日付を押すとその日の予定、もう一度押すと予定を追加）。
 // 【STEP 8】今月の収支の下に「今月の予算」「貯金目標」のカードを置きます（何も設定していなければ、小さなリンクだけ）。
 // 【STEP 9-1】「すべてのデータ」を30日以上バックアップしていないとき、小さなお知らせを表示します（「あとで」で7日間、設定でずっと非表示にできます）。
+// 【選んだ日付で記録する】小さいカレンダーで今日以外の日付を選ぶと、「支出」「収入」「振替」と下の「＋」はその日付で開きます（ボタンの下にお知らせを表示）。
 // =============================================================
 
 import { getAccounts, getHoldings } from '../assets.js';
@@ -20,7 +21,7 @@ import { emptyState, planRow, transactionList } from './components.js';
 import { statementRow } from './card-detail.js';
 import { payrollRow } from './shifts.js';
 import { openTextInput } from './text-input.js';
-import { miniCalendarHTML, mountMiniCalendar } from './mini-calendar.js';
+import { miniCalendarHTML, mountMiniCalendar, recordDateHintHTML, showRecordDateHint } from './mini-calendar.js';
 import { homeBudgetCardHTML, homeGoalCardHTML } from './budget.js';
 import { backupReminder, snoozeReminder } from '../backup.js';
 import { showToast } from '../ui.js';
@@ -144,6 +145,7 @@ export async function renderHome(root) {
         <span class="quick-dot is-transfer" aria-hidden="true">⇄</span>振替
       </a>
     </div>
+    ${recordDateHintHTML()}
 
     ${miniCalendarHTML('home')}
 
@@ -205,7 +207,13 @@ export async function renderHome(root) {
     </section>`;
 
   // 小さい月カレンダー【STEP 7】
-  mountMiniCalendar(root, { id: 'home', transactions: allItems, plans, shifts });
+  mountMiniCalendar(root, {
+    id: 'home',
+    transactions: allItems,
+    plans,
+    shifts,
+    onSelect: (date, day) => showRecordDateHint(root, date, day, '「支出」「収入」「振替」'),
+  });
 
   // バックアップのお知らせの「あとで」：7日間は表示しない【STEP 9-1】
   root.querySelector('[data-action="snooze-backup"]')?.addEventListener('click', async () => {

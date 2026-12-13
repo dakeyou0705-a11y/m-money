@@ -138,7 +138,7 @@ export function barDataset(label, data, color) {
 }
 
 /** 折れ線の1系列（null の期間は線を切る） */
-export function lineDataset(label, data, color, theme, { width = 2 } = {}) {
+export function lineDataset(label, data, color, theme, { width = 2, dashed = false } = {}) {
   return {
     type: 'line',
     label,
@@ -146,13 +146,16 @@ export function lineDataset(label, data, color, theme, { width = 2 } = {}) {
     borderColor: color,
     backgroundColor: color,
     borderWidth: width,
-    pointRadius: 3,
+    // 見込み（dashed）：点線と、中が白い点で「まだ記録ではない」ことを表す【シフトの給料の見込み】
+    borderDash: dashed ? [6, 4] : [],
+    pointRadius: dashed ? 4 : 3,
     pointHoverRadius: 5,
-    pointBackgroundColor: color,
-    pointBorderColor: theme.surface, // 点のまわりに背景色の細いふち
-    pointBorderWidth: 1.5,
+    pointBackgroundColor: dashed ? theme.surface : color,
+    pointBorderColor: dashed ? color : theme.surface, // 点のまわりに背景色の細いふち
+    pointBorderWidth: dashed ? 2 : 1.5,
     spanGaps: false,
     tension: 0,
     order: 1,
+    forecast: dashed, // ツールチップで、見込みの線だけを選ぶための目印
   };
 }
