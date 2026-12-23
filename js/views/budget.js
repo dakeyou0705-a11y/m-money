@@ -10,9 +10,11 @@
 // ・この画面は見るだけです。お金は動かしません。
 //
 // ホームの「今月の予算」「貯金目標」のカードも、このファイルで作ります。
+// 【STEP 11-2】貯金を目標ごとに分けているときは「まだ分けていないお金」も表示します。ホームには目標を3つまで並べます。
 // =============================================================
 
 import { budgetStatus, computeBudgetReport } from '../budgets.js';
+import { splitSummary } from '../goalmoney.js';
 import { getGoals, goalProgress, saveGoalOrder } from '../goals.js';
 import { computeAssets } from '../balances.js';
 import { getAccounts, getHoldings, listAllSnapshots } from '../assets.js';
@@ -118,8 +120,24 @@ export function homeBudgetCardHTML(report) {
     </section>`;
 }
 
-/** ホーム：貯金目標のカード（いちばん上の目標） */
-export function homeGoalCardHTML(goal, progress, count) {
+/** ホームに並べる目標の数【STEP 11-2】 */
+export const HOME_GOAL_COUNT = 3;
+
+/** まだ分けていないお金の1行（目標ごとに分けていないときは何も出さない）【STEP 11-2】 */
+function freeMoneyHTML(split) {
+  if (!split) return '';
+  return `
+    <a class="split-line" href="#/split"><span>まだ分けていないお金</span><strong>${formatYen(split.free)}<span aria-hidden="true"> ›</span></strong></a>
+    ${split.over ? `<p class="split-alert">⚠️ 分けた合計が、今の貯金額より <strong>${formatYen(split.over)}</strong> 多くなっています。</p>` : ''}`;
+}
+
+/**
+ * ホーム：貯金目標のカード
+ * entries：上から3つまでの [{ goal, progress }]、count：目標の数、split：分けた金額のまとめ（goalmoney.js の splitSummary）
+ */
+export function homeGoalCardHTML(entries, count, split = null) {
+  if (entries.length > 1) return homeGoalListHTML(entries, count, split);
+  const [{ goal, progress }] = entries;
   return `
     <section class="card summary-card goal-home-card" aria-label="貯金目標">
       <div class="budget-head">
@@ -130,8 +148,33 @@ export function homeGoalCardHTML(goal, progress, count) {
       <p class="budget-big">${percentText(progress.rate)}<small>達成</small></p>
       ${goalBarHTML(progress, goal.name)}
       <div class="budget-nums"><span>今 ${formatYen(progress.current)}</span><span>目標 ${formatYen(progress.target)}</span></div>
-      ${count > 1 ? `<p class="budget-alert">ほかに${count - 1}件の目標があります</p>` : ''}
+      ${freeMoneyHTML(split)}
       <a class="card-footer-link" href="#/goal/${encodeURIComponent(goal.id)}">目標の詳細を見る<span aria-hidden="true">›</span></a>
+    </section>`;
+}
+
+/** 目標が2つ以上あるとき：並べて表示する【STEP 11-2】 */
+function homeGoalListHTML(entries, count, split) {
+  return `
+    <section class="card summary-card goal-home-card" aria-label="貯金目標">
+      <p class="summary-title">貯金目標</p>
+      <ul class="goal-home-list">
+        ${entries
+          .map(
+            ({ goal, progress }) => `
+          <li>
+            <a href="#/goal/${encodeURIComponent(goal.id)}">
+              <span class="goal-row-top"><span class="row-title">${escapeHTML(goal.name)}</span><span class="goal-rate ${progress.achieved ? 'is-done' : ''}">${percentText(progress.rate)}</span></span>
+              ${goalBarHTML(progress, goal.name)}
+              <span class="budget-nums"><span>今 ${formatYen(progress.current)}${progress.achieved ? '・🎉 達成' : progress.overdue ? '・期限を過ぎています' : ''}</span><span>目標 ${formatYen(progress.target)}</span></span>
+            </a>
+          </li>`,
+          )
+          .join('')}
+      </ul>
+      ${count > entries.length ? `<p class="budget-alert">ほかに${count - entries.length}件の目標があります</p>` : ''}
+      ${freeMoneyHTML(split)}
+      <a class="card-footer-link" href="#/budget">貯金目標をすべて見る<span aria-hidden="true">›</span></a>
     </section>`;
 }
 
@@ -153,6 +196,7 @@ export async function renderBudget(root, ctx) {
   const monthPlans = plans.filter((p) => p.date >= `${monthKey}-01` && p.date <= dayOfMonth(monthKey, 31));
   const report = computeBudgetReport(monthKey, monthItems, monthPlans);
   const assets = computeAssets({ accounts: getAccounts(), holdings: getHoldings(), snapshots, transactions: allItems }, today);
+  const split = splitSummary(getGoals(), assets); // 目標ごとに分けた金額のまとめ【STEP 11-2】
 
   function render() {
     root.innerHTML = `
@@ -181,9 +225,11 @@ export async function renderBudget(root, ctx) {
       <section aria-labelledby="goal-title">
         <div class="section-head">
           <h2 id="goal-title">貯金目標</h2>
+          <a href="#/split">貯金を分ける</a>
         </div>
+        ${split ? `<div class="card split-line-card">${freeMoneyHTML(split)}</div>` : ''}
         ${goalListHTML()}
-        <p class="list-caption">貯金額は今日時点の金額です（資産の画面と同じ計算）。目標は見るためだけの設定で、お金を動かしたり記録を作ったりはしません。${getGoals().length > 1 ? 'いちばん上の目標がホームに表示されます。' : ''}</p>
+        <p class="list-caption">貯金額は今日時点の金額です（資産の画面と同じ計算）。目標は見るためだけの設定で、お金を動かしたり記録を作ったりはしません。${getGoals().length > HOME_GOAL_COUNT ? `上から${HOME_GOAL_COUNT}つまでの目標がホームに表示されます。` : ''}</p>
       </section>`;
   }
 

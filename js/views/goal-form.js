@@ -8,15 +8,19 @@
 // ・現在の貯金額は、選んだ口座の今の残高の合計です（資産の画面と同じ計算）。
 //   「投資資産を含める」をオンにすると、証券口座の預り金と投資商品の評価額も足します。
 // ・目標は見るためだけの設定です。登録・編集・削除しても、お金は動かず、記録や予定も作りません。
+// ・【STEP 11-2】数え方を選べます：「分けた金額で数える」（新しい目標の最初の設定）／「口座の残高で数える」（今までの目標）。
+//   分けた金額で数える目標は、詳細の「入れる・出す・移す」でお金を分けます（../goalmoney.js）。
 // =============================================================
 
 import { ASSET_GROUPS, accountName, getAccounts, kindInfo } from '../assets.js';
 import { computeAssets } from '../balances.js';
-import { deleteGoal, findGoal, goalHistory, goalProgress, isSavingsAccountKind, loadGoalData, saveGoal } from '../goals.js';
+import { isSplitGoal, splitAmountOf, splitSummary } from '../goalmoney.js';
+import { deleteGoal, findGoal, getGoals, goalHistory, goalProgress, isSavingsAccountKind, loadGoalData, saveGoal, validateGoal } from '../goals.js';
 import { confirmDialog, showToast } from '../ui.js';
 import { escapeHTML, formatAmountInput, formatDateTime, formatMonthLabel, formatYen, parseAmountInput, todayString } from '../utils.js';
 import { deadlineText, goalBarHTML } from './budget.js';
 import { detailNavHTML, iconBadge } from './components.js';
+import { moveButtonsHTML, overAlertHTML } from './goal-split.js';
 import {
   amountCardHTML,
   createErrorHelpers,
@@ -47,6 +51,7 @@ export async function renderGoalDetail(root, ctx) {
   const assets = computeAssets(data, today);
   const p = goalProgress(goal, assets, today);
   const history = goalHistory(goal, data, today);
+  const split = isSplitGoal(goal) ? splitSummary(getGoals(), assets) : null; // 分けた金額で数える目標だけ【STEP 11-2】
 
   const statusHTML = p.achieved
     ? '<p class="goal-status is-done">🎉 目標を達成しました！</p>'
@@ -91,14 +96,16 @@ export async function renderGoalDetail(root, ctx) {
       <p class="summary-title">達成率</p>
       <p class="summary-balance">${percentText(p.rate)}</p>
       ${goalBarHTML(p, goal.name)}
-      <div class="budget-nums"><span>今の貯金額 ${formatYen(p.current)}</span><span>目標 ${formatYen(p.target)}</span></div>
+      <div class="budget-nums"><span>${split ? '分けてある金額' : '今の貯金額'} ${formatYen(p.current)}</span><span>目標 ${formatYen(p.target)}</span></div>
       <div class="info-row"><span>残り必要金額</span><strong>${formatYen(p.remaining)}</strong></div>
       <div class="info-row"><span>毎月の目安</span><strong>${
         p.achieved ? '—（達成済み）' : p.perMonth !== null ? `${formatYen(p.perMonth)} / 月` : goal.deadline ? '—（期限を過ぎています）' : '—（期限を決めると表示します）'
       }</strong></div>
       ${p.perMonth !== null ? `<p class="list-caption">残り必要金額 ÷ 期限までの月数（今月を含めて${p.monthsLeft}か月）で計算しています。</p>` : ''}
+      ${split ? `<div class="info-row"><span>毎月貯める額<small class="label-note">（見込み用）</small></span><strong>${goal.monthly ? `${formatYen(goal.monthly)} / 月` : '—（「編集」で決められます）'}</strong></div>` : ''}
     </section>
 
+    ${split ? splitSectionHTML(split) : `
     <section aria-labelledby="goal-parts-title">
       <div class="section-head"><h2 id="goal-parts-title">貯金として数えるもの</h2></div>
       <div class="card note-card">
@@ -106,18 +113,32 @@ export async function renderGoalDetail(root, ctx) {
         <div class="info-row is-total"><span>合計（今日時点）</span><strong>${formatYen(p.current)}</strong></div>
       </div>
       ${p.missingAccounts ? `<p class="list-caption">削除された口座が${p.missingAccounts}件あったため、数えていません。</p>` : ''}
-    </section>
+    </section>`}
 
     <section aria-labelledby="goal-history-title">
       <div class="section-head"><h2 id="goal-history-title">月ごとの貯金額</h2></div>
       <div class="card note-card goal-history">${historyHTML}</div>
-      <p class="list-caption">各月の終わり（今月は今日）の時点の残高で計算しています。「—」は、その時点で残高の記録がまだない月です。</p>
+      <p class="list-caption">${split ? '各月の終わり（今月は今日）までに分けた金額です。「—」は、まだ分けていない月です。' : '各月の終わり（今月は今日）の時点の残高で計算しています。「—」は、その時点で残高の記録がまだない月です。'}</p>
     </section>
 
     ${goal.memo ? `<div class="card memo-box">${escapeHTML(goal.memo)}</div>` : ''}
     <p class="meta-info">目標は見るためだけの設定です（お金は動きません）。最終更新：${escapeHTML(formatDateTime(goal.updatedAt))}</p>`;
 
   root.querySelector('[data-action="back"]').addEventListener('click', () => ctx.goBack('#/budget'));
+
+  /** 分けた金額で数える目標：お金を入れる・出す・移す【STEP 11-2】 */
+  function splitSectionHTML(s) {
+    return `
+    <section aria-labelledby="goal-split-title">
+      <div class="section-head"><h2 id="goal-split-title">この目標に分けたお金</h2><a href="#/split">分け方を見る</a></div>
+      <div class="card note-card">
+        <div class="info-row"><span>分けてある金額</span><strong>${formatYen(p.current)}</strong></div>
+        <div class="info-row"><span>まだ分けていないお金</span><span>${formatYen(s.free)}</span></div>
+        ${overAlertHTML(s)}
+      </div>
+      ${moveButtonsHTML(goal.id)}
+    </section>`;
+  }
 }
 
 /* =============================================================
@@ -138,14 +159,19 @@ export async function renderGoalForm(root, ctx) {
   const selected = new Set(existing?.accountIds || []);
   const choices = getAccounts().filter((a) => isSavingsAccountKind(a.kind) && (!a.archived || selected.has(a.id)));
   let saving = false;
+  // 数え方【STEP 11-2】：新しい目標は「分けた金額」、今までの目標はそのまま
+  let countBy = isNew || isSplitGoal(existing) ? 'split' : 'accounts';
+  const splitNow = splitAmountOf(existing?.id); // この目標に、もう分けてある金額
+  const free = splitSummary([...getGoals(), { countBy: 'split' }], assets).free;
 
-  root.innerHTML = template({ isNew, existing, choices, assets });
+  root.innerHTML = template({ isNew, existing, choices, assets, splitNow, free });
   const form = root.querySelector('form');
   const els = {
     name: form.querySelector('#g-name'),
     target: form.querySelector('#g-target'),
     deadline: form.querySelector('#g-deadline'),
     invest: form.querySelector('#g-invest'),
+    monthly: form.querySelector('#g-monthly'),
     memo: form.querySelector('#g-memo'),
     current: form.querySelector('[data-role="current"]'),
   };
@@ -155,6 +181,7 @@ export async function renderGoalForm(root, ctx) {
   els.target.value = existing ? formatAmountInput(String(existing.target)) : '';
   els.deadline.value = existing?.deadline || '';
   els.invest.checked = Boolean(existing?.includeInvestments);
+  els.monthly.value = existing?.monthly ? formatAmountInput(String(existing.monthly)) : '';
   els.memo.value = existing?.memo || '';
   form.querySelectorAll('[data-account]').forEach((box) => {
     box.checked = selected.has(box.dataset.account);
@@ -166,28 +193,47 @@ export async function renderGoalForm(root, ctx) {
     deadline: els.deadline.value,
     accountIds: [...form.querySelectorAll('[data-account]:checked')].map((b) => b.dataset.account),
     includeInvestments: els.invest.checked,
+    countBy,
+    monthly: els.monthly.value.trim() ? parseAmountInput(els.monthly.value) : null,
     memo: els.memo.value,
   });
 
   /** 今の貯金額のプレビュー（選んだ口座の残高の合計） */
   function updateCurrent() {
     const input = readInput();
-    const goal = { ...input, target: Number.isInteger(input.target) && input.target > 0 ? input.target : 0, deadline: input.deadline || null };
+    const goal = { ...input, id: existing?.id, target: Number.isInteger(input.target) && input.target > 0 ? input.target : 0, deadline: input.deadline || null };
     const p = goalProgress(goal, assets, today);
     const rateText = goal.target > 0 ? `・達成率 ${percentText(p.rate)}` : '';
-    els.current.innerHTML = `今の貯金額 <strong>${formatYen(p.current)}</strong>${rateText}${
+    els.current.innerHTML = `${countBy === 'split' ? '分けてある金額' : '今の貯金額'} <strong>${formatYen(p.current)}</strong>${rateText}${
       goal.target > 0 && !p.achieved && p.perMonth !== null ? `<br>毎月の目安 ${formatYen(p.perMonth)}（あと${p.monthsLeft}か月）` : ''
     }`;
   }
-  updateCurrent();
+  /** 数え方に合わせて、入力欄を出し分ける【STEP 11-2】 */
+  function updateCountBy() {
+    form.querySelectorAll('[data-count-by]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.countBy === countBy)));
+    form.querySelectorAll('[data-for]').forEach((el) => {
+      el.hidden = el.dataset.for !== countBy;
+    });
+    updateCurrent();
+  }
+  updateCountBy();
+  form.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-count-by]');
+    if (!button || button.dataset.countBy === countBy) return;
+    countBy = button.dataset.countBy;
+    errorsUI.clear('accounts');
+    errorsUI.clear('monthly');
+    updateCountBy();
+  });
 
-  const initialSnapshot = formSnapshot(form);
-  const isDirty = () => !saving && formSnapshot(form) !== initialSnapshot;
+  const initialSnapshot = formSnapshot(form, [countBy]);
+  const isDirty = () => !saving && formSnapshot(form, [countBy]) !== initialSnapshot;
 
   setupAmountInput(els.target, () => {
     errorsUI.clear('target');
     updateCurrent();
   });
+  setupAmountInput(els.monthly, () => errorsUI.clear('monthly'));
   els.name.addEventListener('input', () => errorsUI.clear('name'));
   els.deadline.addEventListener('change', () => {
     errorsUI.clear('deadline');
@@ -216,6 +262,19 @@ export async function renderGoalForm(root, ctx) {
     saving = true;
     setBusy(form, true);
     try {
+      // 「分けた金額」から「口座の残高」に変えるときは、分けたお金が戻ることを確かめる（入力にまちがいがあれば、先にそちらを表示）【STEP 11-2】
+      if (splitNow > 0 && countBy === 'accounts' && !Object.keys(validateGoal(input, existing).errors).length) {
+        const ok = await confirmDialog({
+          title: '数え方を変えますか？',
+          message: `この目標に分けた ${formatYen(splitNow)} は「まだ分けていないお金」に戻り、動かした記録も消えます。\n口座の残高は変わりません。`,
+          confirmText: '変える',
+        });
+        if (!ok) {
+          saving = false;
+          setBusy(form, false);
+          return;
+        }
+      }
       const record = await saveGoal(input, existing);
       showToast(isNew ? '貯金目標を登録しました' : '変更を保存しました');
       if (isNew) ctx.replace(`#/goal/${encodeURIComponent(record.id)}`);
@@ -236,7 +295,7 @@ export async function renderGoalForm(root, ctx) {
   form.querySelector('[data-action="delete"]')?.addEventListener('click', async () => {
     const ok = await confirmDialog({
       title: `「${existing.name}」を削除しますか？`,
-      message: '貯金目標だけを削除します。口座の残高や記録は変わりません。\n削除すると元に戻せません。',
+      message: `貯金目標だけを削除します。口座の残高や記録は変わりません。${splitNow > 0 ? `\nこの目標に分けた ${formatYen(splitNow)} は「まだ分けていないお金」に戻ります。` : ''}\n削除すると元に戻せません。`,
       confirmText: '削除',
       danger: true,
     });
@@ -260,7 +319,7 @@ export async function renderGoalForm(root, ctx) {
   };
 }
 
-function template({ isNew, existing, choices, assets }) {
+function template({ isNew, existing, choices, assets, splitNow, free }) {
   const groups = ASSET_GROUPS.filter((g) => g.id !== 'investment')
     .map((g) => ({ group: g, items: choices.filter((a) => g.kinds.includes(a.kind)) }))
     .filter((g) => g.items.length);
@@ -312,6 +371,26 @@ function template({ isNew, existing, choices, assets }) {
         </div>
       </div>
 
+      <h3 class="group-heading">貯金額の数え方</h3>
+      <div class="segmented" role="group" aria-label="貯金額の数え方">
+        <button type="button" data-count-by="split">分けた金額で数える</button>
+        <button type="button" data-count-by="accounts">口座の残高で数える</button>
+      </div>
+
+      <div data-for="split">
+        <div class="card form-group">
+          <div class="form-item" data-field="monthly">
+            <div class="form-row">
+              <label for="g-monthly">毎月貯める額<small class="label-note">（なくてもOK）</small></label>
+              <input id="g-monthly" type="text" inputmode="numeric" maxlength="13" placeholder="例：10,000" autocomplete="off" enterkeyhint="done" data-focus-for="monthly">
+            </div>
+            <p class="field-error" data-error-for="monthly" aria-live="polite"></p>
+          </div>
+        </div>
+        <p class="list-caption">この目標のために分けた金額だけを数えます。保存したあと、目標の画面の「入れる」で分けられます（まだ分けていないお金 ${formatYen(free)}${splitNow ? `・この目標に分けてある金額 ${formatYen(splitNow)}` : ''}）。毎月貯める額は、貯金シミュレーションで届く月を計算するためのもので、自動では入りません。</p>
+      </div>
+
+      <div data-for="accounts">
       <h3 class="group-heading">貯金として数える口座</h3>
       <div class="card goal-accounts" data-field="accounts">
         ${accountHTML}
@@ -324,6 +403,8 @@ function template({ isNew, existing, choices, assets }) {
             <input id="g-invest" type="checkbox" class="switch">
           </label>
         </div>
+      </div>
+      <p class="list-caption">選んだ口座の残高を、そのまま貯金額として数えます。同じ口座をほかの目標でも選ぶと、同じお金を重ねて数えます。</p>
       </div>
       <p class="hint goal-current" data-role="current" aria-live="polite"></p>
 

@@ -23,6 +23,7 @@ import { normalizeName } from './dictionary.js';
 import { answerSchedule } from './textschedule.js';
 import { isRefundIncome, listAllTransactions, listTransactionsInMonth, summarize } from './transactions.js';
 import { computeBudgetReport, summarizeSpending } from './budgets.js';
+import { isSplitGoal, splitSummary } from './goalmoney.js';
 import { getGoals, goalProgress } from './goals.js';
 import { listPlansInRange } from './plans.js';
 import { dayOfMonth, formatMonthLabel, formatPercent, formatYen } from './utils.js';
@@ -363,6 +364,10 @@ async function answerGoals() {
   const overview = await loadAssetOverview();
   const pct = (p) => `${Math.floor(Math.max(0, p.rate) * 100)}%`;
   const notes = ['貯金額は今日時点の金額です（資産の画面と同じ計算）。'];
+  // 貯金を目標ごとに分けているときは、まだ分けていないお金も答える【STEP 11-2】
+  const split = splitSummary(goals, overview);
+  const splitRows = split ? [{ label: 'まだ分けていないお金', value: formatYen(split.free) }] : [];
+  if (split?.over) notes.push(`分けた合計が、今の貯金額より${formatYen(split.over)}多くなっています。`);
   if (goals.length === 1) {
     const g = goals[0];
     const p = goalProgress(g, overview);
@@ -375,10 +380,11 @@ async function answerGoals() {
       signed: false,
       tone: p.achieved ? 'income' : '',
       rows: [
-        { label: '今の貯金額', value: formatYen(p.current) },
+        { label: isSplitGoal(g) ? '分けてある金額' : '今の貯金額', value: formatYen(p.current) },
         { label: '目標金額', value: formatYen(p.target) },
         { label: '残り必要金額', value: formatYen(p.remaining) },
         ...(p.perMonth !== null ? [{ label: '毎月の目安', value: `${formatYen(p.perMonth)} / 月（あと${p.monthsLeft}か月）` }] : []),
+        ...splitRows,
       ],
       notes,
       link: { href: `#/goal/${encodeURIComponent(g.id)}`, label: '目標の詳細を見る' },
@@ -390,10 +396,13 @@ async function answerGoals() {
     amountText: `${goals.length}件`,
     signed: false,
     tone: '',
-    rows: goals.map((g) => {
-      const p = goalProgress(g, overview);
-      return { label: g.name, value: `${p.achieved ? '🎉 ' : ''}${pct(p)}（${formatYen(p.current)} / ${formatYen(p.target)}）`, tone: p.achieved ? 'income' : '' };
-    }),
+    rows: [
+      ...goals.map((g) => {
+        const p = goalProgress(g, overview);
+        return { label: g.name, value: `${p.achieved ? '🎉 ' : ''}${pct(p)}（${formatYen(p.current)} / ${formatYen(p.target)}）`, tone: p.achieved ? 'income' : '' };
+      }),
+      ...splitRows,
+    ],
     notes,
     link: { href: '#/budget', label: '予算・貯金目標の画面を見る' },
   };

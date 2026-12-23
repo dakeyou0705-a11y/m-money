@@ -33,6 +33,7 @@ import { getAccounts, getHoldings, findAccount, findHolding, holdingName, listAl
 import { accountDelta, computeAssets } from './balances.js';
 import { buildStatements, cardName, dueDateFor, findCard, statementMonthFor, unpaidStatements } from './cards.js';
 import { STORES, deleteOne, getAll, getMeta, getOne, putOne, setMeta } from './db.js';
+import { isSplitGoal, putInMonth } from './goalmoney.js';
 import { getGoals, isSavingsAccountKind, savingsFromAssets } from './goals.js';
 import { buildPayrolls, findJob, jobName, listAllShifts, payDateFor, periodMonthFor, unpaidPayrolls } from './jobs.js';
 import { describePlan, listAllPlans } from './plans.js';
@@ -363,7 +364,8 @@ const GROUPS = ['pay', 'income', 'expense', 'card'];
  *     autoEnd（入力した予定がある最後の月）, end（計算した最後の月）, capped（5年より先の予定があるか）,
  *     months: [{ key, date, pay, income, expense, card（支出・カードは減る分をマイナスで）, change, savings（月末の貯金額）, trial（うちお試し入力）, items }],
  *     total（最後の月末の貯金額）, trialTotal, noAmount（金額が未定の予定の数）, overdue（日付を過ぎて記録していないものの数）,
- *     livingCost, average, goals: [{ goal, current, remaining, reached（届く月。もう届いていれば 'now'、届かなければ null）, fell（届いたあとで下回る月）, shortage, line }] }
+ *     livingCost, average, goals: [{ goal, current, remaining, reached（届く月。もう届いていれば 'now'、届かなければ null）, fell（届いたあとで下回る月）, shortage, line, split, monthly }],
+ *     split（貯金を目標ごとに分けているときの見込み。分けていなければ null）【STEP 11-2】 }
  */
 export function simulate(data, today = todayString()) {
   const thisMonth = today.slice(0, 7);
@@ -403,6 +405,7 @@ export function simulate(data, today = todayString()) {
     months.push(row);
   }
 
+  const goals = goalOutlook(assets, months, start, today);
   return {
     today,
     start,
@@ -417,7 +420,8 @@ export function simulate(data, today = todayString()) {
     overdue: flows.filter((f) => f.overdue).length,
     livingCost,
     average: averageLivingCost(data, today),
-    goals: goalOutlook(assets, months, start),
+    goals,
+    split: splitOutlook(goals, months, start),
   };
 }
 
@@ -426,10 +430,11 @@ export function simulate(data, today = todayString()) {
  * これからの増減が、すべてその目標の口座に入るものとして計算する（今の金額は、貯金目標の画面と同じ）。
  * 「投資資産を含める」目標は、積立などで証券口座へ移す分も貯まったものとして数える（値動きは見込まない）。
  */
-function goalOutlook(assets, months, start) {
+function goalOutlook(assets, months, start, today) {
   return getGoals().map((goal) => {
-    const { amount: current } = savingsFromAssets(goal, assets);
+    const { amount: current } = savingsFromAssets(goal, assets, today);
     const remaining = Math.max(0, goal.target - current);
+    if (isSplitGoal(goal)) return splitGoalOutlook(goal, current, remaining, months, today);
     let value = current;
     let reached = remaining === 0 ? 'now' : null;
     let fell = null; // いったん届いたあとで、目標の金額を下回る最初の月
@@ -451,4 +456,43 @@ function goalOutlook(assets, months, start) {
       sameBase: !goal.includeInvestments && current === start,
     };
   });
+}
+
+/* ---------------- 貯金を目標ごとに分けているとき【STEP 11-2】 ---------------- */
+
+const MAX_GOAL_MONTHS = 600; // 何か月先まで「届く月」を調べるか（50年）
+
+/**
+ * 分けた金額で数える目標に届く月
+ * 「毎月貯める額」を毎月末に入れるものとして計算する（今月もう入れた分があれば、今月は残りだけ）。
+ * 届く月は、シミュレーションの期間より先でも計算する。amounts は、月ごとの分けた金額の見込み（目標の金額で止める）
+ */
+function splitGoalOutlook(goal, current, remaining, months, today) {
+  const thisMonth = today.slice(0, 7);
+  const monthly = remaining ? goal.monthly || 0 : 0;
+  const first = Math.max(0, monthly - Math.max(0, putInMonth(goal.id, thisMonth)));
+  const amountAt = (i) => (remaining ? Math.min(goal.target, current + first + monthly * i) : current);
+  let reached = remaining === 0 ? 'now' : null;
+  if (!reached && monthly) {
+    const count = remaining <= first ? 0 : Math.ceil((remaining - first) / monthly);
+    if (count <= MAX_GOAL_MONTHS) reached = shiftMonth(thisMonth, count);
+  }
+  const amounts = months.map((_, i) => amountAt(i));
+  const final = amounts[amounts.length - 1];
+  return { goal, split: true, monthly, amounts, current, remaining, reached, fell: null, final, shortage: Math.max(0, goal.target - final), line: null, sameBase: false };
+}
+
+/**
+ * 分けた合計と、貯金額の見込みを比べる
+ * 戻り値：{ assigned, over（今、分けた合計のほうが多い分）, monthlyTotal（毎月貯める額の合計）, average（貯金の増える見込みの月平均）,
+ *           tooMuch（毎月の合計のほうが多いか）, shortMonth（分ける合計が貯金額を超える最初の月） }
+ */
+function splitOutlook(goals, months, start) {
+  const list = goals.filter((g) => g.split);
+  if (!list.length) return null;
+  const assigned = list.reduce((sum, g) => sum + g.current, 0);
+  const monthlyTotal = list.reduce((sum, g) => sum + g.monthly, 0);
+  const average = Math.round((months[months.length - 1].savings - start) / months.length);
+  const short = months.find((m, i) => list.reduce((sum, g) => sum + g.amounts[i], 0) > m.savings);
+  return { assigned, over: Math.max(0, assigned - start), monthlyTotal, average, tooMuch: monthlyTotal > 0 && monthlyTotal > average, shortMonth: short ? short.key : null };
 }

@@ -19,11 +19,11 @@
 //
 // ・APP_FILES に書いたファイルは、最初に開いたときにまとめて保存します（約1.4MB）。
 //   ファイルを増やしたら APP_FILES に足し、VERSION を変えてください。
-//   アプリを直したときも VERSION を変えると、直したファイルをまとめて保存し直します（10-4：メモ・チェックリスト・予定のコピーと送信）。
+//   アプリを直したときも VERSION を変えると、直したファイルをまとめて保存し直します（11-2：貯金を目標ごとに分ける）。
 // ・vendor/tesseract/ のファイルを入れ替えたときは、OCR_CACHE の番号を変えてください。
 // =============================================================
 
-const VERSION = '10-4';
+const VERSION = '11-2';
 const APP_CACHE = `my-money-app-${VERSION}`;
 const OCR_CACHE = 'my-money-ocr-1';
 const NETWORK_TIMEOUT_MS = 4000; // これより返事が遅ければ、保存しておいたものを使う
@@ -54,6 +54,7 @@ const APP_FILES = [
   'js/csv.js',
   'js/db.js',
   'js/dictionary.js',
+  'js/goalmoney.js',
   'js/goals.js',
   'js/imagesave.js',
   'js/jobs.js',
@@ -91,6 +92,7 @@ const APP_FILES = [
   'js/views/dictionary.js',
   'js/views/form-common.js',
   'js/views/goal-form.js',
+  'js/views/goal-split.js',
   'js/views/history.js',
   'js/views/holding-detail.js',
   'js/views/holding-form.js',
@@ -112,6 +114,7 @@ const APP_FILES = [
   'js/views/shift-bulk.js',
   'js/views/shift-form.js',
   'js/views/shifts.js',
+  'js/views/sim-card.js',
   'js/views/sim-form.js',
   'js/views/simulation.js',
   'js/views/snapshot-form.js',

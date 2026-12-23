@@ -319,7 +319,7 @@ export function goalsAt(data, date) {
   if (!goals.length || !date) return goals.map((goal) => ({ goal, amount: null, rate: null, achieved: false }));
   const assets = computeAssets(data, date);
   return goals.map((goal) => {
-    const { amount } = savingsFromAssets(goal, assets);
+    const { amount } = savingsFromAssets(goal, assets, date);
     return { goal, amount, rate: goal.target > 0 ? amount / goal.target : 0, achieved: amount >= goal.target };
   });
 }

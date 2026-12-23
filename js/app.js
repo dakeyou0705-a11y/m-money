@@ -38,6 +38,7 @@
 //   #/budget[/2026-12]        予算・貯金目標（月ごとの予算と使った金額・貯金目標の一覧）【STEP 8】
 //   #/budget/edit/<2026-12>   予算の設定（その月から適用）【STEP 8】
 //   #/goal/new ／ #/goal/<ID>  貯金目標の登録 ／ 目標の詳細（/edit 編集・削除）【STEP 8】
+//   #/split                   貯金を目標ごとに分ける（/in 入れる・/out 出す・/move 移す）【STEP 11-2】
 //   #/backup                  バックアップ・データ管理（保存・復元するファイルを選ぶ・CSV出力）【STEP 9-1】
 //   #/backup/restore          復元の確認（ファイルの中身を確認してから復元する）【STEP 9-1】
 //   #/analysis[/month|year/<2026-12|2026>] グラフ・分析【STEP 9-2】
@@ -98,6 +99,7 @@ import { renderLabelForm, renderLabelList } from './views/label-form.js';
 import { renderBudget } from './views/budget.js';
 import { renderBudgetForm } from './views/budget-form.js';
 import { renderGoalDetail, renderGoalForm } from './views/goal-form.js';
+import { renderGoalSplit, renderSplitMove } from './views/goal-split.js';
 import { renderBackup, renderRestoreConfirm } from './views/backup.js';
 import { renderAnalysis } from './views/analysis.js';
 import { renderInstallGuide } from './views/install-guide.js';
@@ -185,6 +187,9 @@ function resolveRoute(name, params) {
     case 'goal':
       if (params[0] === 'new' || params[1] === 'edit') return { render: renderGoalForm, fullscreen: true };
       return { render: renderGoalDetail, tab: 'menu' };
+    case 'split':
+      if (params[0]) return { render: renderSplitMove, fullscreen: true };
+      return { render: renderGoalSplit, tab: 'menu' };
     case 'backup':
       if (params[0] === 'restore') return { render: renderRestoreConfirm, fullscreen: true };
       return { render: renderBackup, tab: 'menu' };

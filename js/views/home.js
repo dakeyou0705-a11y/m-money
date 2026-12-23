@@ -4,12 +4,14 @@
 // 【STEP 7】ボタンの下に小さい月カレンダーを置きます（日付を押すとその日の予定、もう一度押すと支出・収入・予定・シフトを追加）。
 // 【STEP 8】今月の収支の下に「今月の予算」「貯金目標」のカードを置きます（何も設定していなければ、小さなリンクだけ）。
 // 【STEP 9-1】「すべてのデータ」を30日以上バックアップしていないとき、小さなお知らせを表示します（「あとで」で7日間、設定でずっと非表示にできます）。
+// 【STEP 11-1】一番下に「貯金シミュレーション」のカード（最後の月末の見込み額と小さなグラフ）を置きます。計算は貯金シミュレーションの画面と同じです。
 // 【選んだ日付で記録する】小さいカレンダーで今日以外の日付を選ぶと、「支出」「収入」「振替」と下の「＋」はその日付で開きます（ボタンの下にお知らせを表示）。
 // =============================================================
 
 import { getAccounts, getHoldings } from '../assets.js';
 import { loadAssetOverview } from '../balances.js';
 import { computeBudgetReport } from '../budgets.js';
+import { splitSummary } from '../goalmoney.js';
 import { getGoals, goalProgress } from '../goals.js';
 import { addDays, buildUpcoming } from '../calendar.js';
 import { listAllShifts } from '../jobs.js';
@@ -22,7 +24,8 @@ import { statementRow } from './card-detail.js';
 import { payrollRow } from './shifts.js';
 import { openTextInput } from './text-input.js';
 import { miniCalendarHTML, mountMiniCalendar, recordDateHintHTML, showRecordDateHint } from './mini-calendar.js';
-import { homeBudgetCardHTML, homeGoalCardHTML } from './budget.js';
+import { HOME_GOAL_COUNT, homeBudgetCardHTML, homeGoalCardHTML } from './budget.js';
+import { homeSimCardHTML, loadSim, mountHomeSimChart } from './sim-card.js';
 import { backupReminder, snoozeReminder } from '../backup.js';
 import { showToast } from '../ui.js';
 
@@ -30,11 +33,11 @@ const RECENT_COUNT = 5;
 const PLAN_COUNT = 5; // ホームに表示する予定の数
 const PLAN_DAYS_AHEAD = 30; // 何日先までの予定を表示するか
 
-export async function renderHome(root) {
+export async function renderHome(root, ctx) {
   const monthKey = currentMonthKey();
   const today = todayString();
   const [allItems, plans, shifts] = await Promise.all([listAllTransactions(), listAllPlans(), listAllShifts()]);
-  const [monthItems, overview] = await Promise.all([listTransactionsInMonth(monthKey), loadAssetOverview(allItems)]);
+  const [monthItems, overview, sim] = await Promise.all([listTransactionsInMonth(monthKey), loadAssetOverview(allItems), loadSim(today)]);
   const { income, refund, expense, balance } = summarize(monthItems);
   const recent = allItems.slice(0, RECENT_COUNT);
   const hasAssets = getAccounts().length > 0 || getHoldings().length > 0;
@@ -64,10 +67,10 @@ export async function renderHome(root) {
   const monthPlans = plans.filter((p) => p.date >= `${monthKey}-01` && p.date <= dayOfMonth(monthKey, 31));
   const budgetReport = computeBudgetReport(monthKey, monthItems, monthPlans);
   const goals = getGoals();
-  const firstGoal = goals[0] || null;
+  const goalEntries = goals.slice(0, HOME_GOAL_COUNT).map((goal) => ({ goal, progress: goalProgress(goal, overview, today) })); // 上から3つまで【STEP 11-2】
   const budgetGoalHTML =
-    budgetReport.hasAny || firstGoal
-      ? `${budgetReport.hasAny ? homeBudgetCardHTML(budgetReport) : ''}${firstGoal ? homeGoalCardHTML(firstGoal, goalProgress(firstGoal, overview, today), goals.length) : ''}`
+    budgetReport.hasAny || goals.length
+      ? `${budgetReport.hasAny ? homeBudgetCardHTML(budgetReport) : ''}${goals.length ? homeGoalCardHTML(goalEntries, goals.length, splitSummary(goals, overview)) : ''}`
       : '<p class="budget-setup-link"><a href="#/budget">🎯 予算・貯金目標を設定する</a></p>';
 
   root.innerHTML = `
@@ -204,7 +207,9 @@ export async function renderHome(root) {
               message: '上の「支出」または下の「＋」ボタンから、最初の取引を登録しましょう。',
             })
       }
-    </section>`;
+    </section>
+
+    ${homeSimCardHTML(sim)}`;
 
   // 小さい月カレンダー【STEP 7】
   mountMiniCalendar(root, {
@@ -227,4 +232,7 @@ export async function renderHome(root) {
     event.preventDefault();
     openTextInput(root.querySelector('#home-text').value);
   });
+
+  // 貯金シミュレーションの小さなグラフ【STEP 11-1】（画面を表示したあと、カードの近くまで来たら描く）
+  return () => mountHomeSimChart(root, sim, ctx);
 }

@@ -66,6 +66,7 @@ export const STORE_LABELS = {
   shifts: 'シフト',
   budgets: '予算の設定',
   savingsGoals: '貯金目標',
+  goalMoves: '貯金を目標ごとに分けた記録',
   simItems: 'お試し入力（貯金シミュレーション）',
   memos: 'メモ・やること',
   dictionary: '分類辞書',
@@ -88,6 +89,7 @@ export const STORE_ORDER = [
   'shifts',
   'budgets',
   'savingsGoals',
+  'goalMoves',
   'simItems',
   'dictionary',
   'categories',
@@ -97,7 +99,7 @@ export const STORE_ORDER = [
 const ALL_STORES = Object.values(STORES);
 
 /** バックアップ機能ができたあと（dbVersion 8 より後）に増えた保存場所と、増えたときの dbVersion */
-const STORE_SINCE = { [STORES.simItems]: 9, [STORES.memos]: 10 };
+const STORE_SINCE = { [STORES.simItems]: 9, [STORES.memos]: 10, [STORES.goalMoves]: 11 };
 
 /** バックアップの種類 */
 export const BACKUP_KINDS = [

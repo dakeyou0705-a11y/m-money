@@ -5,9 +5,10 @@
 //   月末の貯金額の見込みを、表とグラフで表示します（計算は ../simulation.js）。
 // ・この画面で保存するのは「お試し入力」「毎月の生活費」「いつまで計算するか」だけです。
 //   残高・収支・カレンダー・定期設定は、何も変わりません。
+// ・グラフと目標の文章は、グラフ・分析の画面、ホームと同じ部品（sim-card.js）を使います【STEP 11-1】
 // =============================================================
 
-import { baseOptions, chartTheme, lineDataset, loadChartLibrary } from '../charts.js';
+import { chartTheme, loadChartLibrary } from '../charts.js';
 import { showToast } from '../ui.js';
 import {
   AVERAGE_MONTHS,
@@ -24,6 +25,7 @@ import {
 import { escapeHTML, formatAmountInput, formatMonthLabel, formatShortDate, formatYen, parseAmountInput, shiftMonth, todayString } from '../utils.js';
 import { detailNavHTML, iconBadge } from './components.js';
 import { setupAmountInput } from './form-common.js';
+import { diffText, goalHTML, negativeAlertHTML, simChartConfig, splitNoteHTML, toneOf } from './sim-card.js';
 
 const COLUMNS = [
   { field: 'pay', label: 'バイト代' },
@@ -38,8 +40,6 @@ const GROUP_ICONS = {
   card: { icon: '💳', color: 'orange' },
 };
 
-const diffText = (n) => (n === 0 ? '±¥0' : formatYen(n, { sign: true }));
-const toneOf = (n) => (n > 0 ? 'is-income' : n < 0 ? 'is-expense' : '');
 /** 表の中の金額（動きがない月は「—」） */
 const cellText = (n) => (n ? formatYen(n, { sign: true }) : '<span class="is-muted">—</span>');
 
@@ -135,15 +135,7 @@ export async function renderSimulation(root, ctx) {
     if (!Chart) return;
     const theme = chartTheme();
     Chart.defaults.font.family = theme.font;
-    const labels = ['今日', ...axisLabels(sim.months.map((m) => m.key))];
-    const titles = ['今日', ...sim.months.map((m) => `${formatMonthLabel(m.key)}末（見込み）`)];
-    const datasets = [lineDataset('貯金額', [sim.start, ...sim.months.map((m) => m.savings)], theme.blue, theme, { width: 3 })];
-    const options = baseOptions(theme, { titles });
-    const target = goalLine(sim);
-    if (target) {
-      datasets.push({ ...lineDataset(target.label, labels.map(() => target.line), theme.orange, theme), pointRadius: 0, pointHoverRadius: 0 });
-    } else options.plugins.legend.display = false; // 線が1本だけなら、凡例はいらない
-    chart = new Chart(box.querySelector('canvas'), { data: { labels, datasets }, options });
+    chart = new Chart(box.querySelector('canvas'), simChartConfig(sim, theme));
   }
 
   const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -247,7 +239,6 @@ export async function renderSimulation(root, ctx) {
 
 function summaryHTML(sim) {
   const sums = COLUMNS.map((c) => ({ ...c, amount: sim.months.reduce((total, m) => total + m[c.field], 0) }));
-  const negative = sim.months.find((m) => m.savings < 0);
   const change = sim.total - sim.start;
   return `
     ${
@@ -273,47 +264,14 @@ function summaryHTML(sim) {
           .join('')}
         ${sim.trialTotal ? `<div class="sim-trial-total"><dt>うち、お試し入力の分</dt><dd>${diffText(sim.trialTotal)}</dd></div>` : ''}
       </dl>
-      ${sim.goals.map(goalHTML).join('')}
-      ${negative ? `<p class="sim-alert">⚠️ ${escapeHTML(formatMonthLabel(negative.key))}末に、貯金額がマイナスになる見込みです。</p>` : ''}
+      ${sim.goals.map(goalHTML).join('')}${splitNoteHTML(sim)}
+      ${negativeAlertHTML(sim)}
       ${sim.livingCost ? '' : '<p class="forecast-note">毎月の生活費が入っていないので、実際より多く見えます。<button type="button" class="sim-inline-btn" data-action="go-living">生活費を入れる</button></p>'}
     </div>
     <p class="list-caption">貯金額 ＝ 現金・銀行・電子マネーなどの残高の合計です（投資は含みません）。バイト代は、税金などを引く前の見込みです。</p>`;
 }
 
-/** 貯金目標1つ分の見込み */
-function goalHTML({ goal, reached, fell, shortage, sameBase }, index, goals) {
-  const deadline = goal.deadline ? goal.deadline.slice(0, 7) : null;
-  let text;
-  if (reached === 'now') text = fell ? '今は届いています' : '目標の金額に届いています';
-  else if (reached) {
-    text = `<strong>${escapeHTML(formatMonthLabel(reached))}末</strong>に届く見込み`;
-    if (deadline) text += reached <= deadline ? '（期限に間に合います）' : `（期限の${escapeHTML(formatMonthLabel(deadline))}には間に合いません）`;
-  } else text = `この期間では届きません（あと <strong>${formatYen(shortage)}</strong>）`;
-  if (fell) text += `が、<strong>${escapeHTML(formatMonthLabel(fell))}末</strong>に目標を下回る見込みです`;
-  // 目標の口座が、貯金額の全部ではないとき：計算のしかたを最後の目標の下に1回だけ書く
-  const needsNote = index === goals.length - 1 && goals.some((g) => !g.sameBase && g.reached !== 'now');
-  return `
-    <p class="sim-goal">🎯 <a href="#/goal/${encodeURIComponent(goal.id)}">${escapeHTML(goal.name)}</a>（${formatYen(goal.target)}）：${text}</p>
-    ${needsNote && !(goals.length === 1 && sameBase) ? '<p class="forecast-note">目標は、これからの増減がすべてその目標の口座に入るものとして計算しています。</p>' : ''}`;
-}
-
-/** グラフに引く目標の線（まだ届いていない、いちばん上の目標。離れすぎて貯金額の線がつぶれるときは引かない） */
-function goalLine(sim) {
-  const top = Math.max(sim.start, ...sim.months.map((m) => m.savings), 1);
-  const found = sim.goals.find((g) => g.line !== null && g.reached !== 'now');
-  if (!found || found.line > top * 2) return null;
-  return { line: found.line, label: found.sameBase ? `目標（${found.goal.name}）` : `「${found.goal.name}」に届く金額` };
-}
-
 /* ---------------- グラフ・表・内訳 ---------------- */
-
-/** 横軸の月（最初と1月には年も付ける） */
-function axisLabels(keys) {
-  return keys.map((k, i) => {
-    const [y, m] = k.split('-').map(Number);
-    return i === 0 || m === 1 ? [`${m}月末`, `${y}年`] : `${m}月末`;
-  });
-}
 
 function resultHTML(sim) {
   const total = (field) => sim.months.reduce((sum, m) => sum + m[field], 0);

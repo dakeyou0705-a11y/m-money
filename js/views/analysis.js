@@ -5,6 +5,7 @@
 //     月別：選んだ月までの12か月 ／ 年別：選んだ年までの5年（データのある最初の期間から）
 // ・表示する内容（仕様書「11. グラフ・分析機能」）
 //     収支（月別の収入・支出・収支）、資産の推移（総資産・現金・銀行預金・投資資産。今月を表示しているときは来月末の見込みを点線で）、
+//     貯金シミュレーション（これからの貯金額。選んだ期間に関係なく、いつも今日から先）【STEP 11-1】、
 //     カテゴリー別支出、投資損益、予算の使用状況、貯金目標の達成率、比較（前月・前年同月・前年）
 // ・どのグラフも「数値を表で見る」で、正確な金額を確認できます。
 // ・この画面は見るだけです。データは何も変えず、何も保存しません。
@@ -41,6 +42,7 @@ import { payrollRow } from './shifts.js';
 import { statementRow } from './card-detail.js';
 import { getJobs } from '../jobs.js';
 import { budgetBadgeHTML, budgetBarHTML, goalBarHTML, remainingText } from './budget.js';
+import { analysisSimHTML, loadSim, simChartConfig } from './sim-card.js';
 
 const TYPES = [
   { id: 'month', label: '月別', unit: '月', current: '今月' },
@@ -59,7 +61,7 @@ const diffText = (n) => (n === 0 ? '±¥0' : formatYen(n, { sign: true }));
 
 export async function renderAnalysis(root, ctx) {
   const today = todayString();
-  const data = await loadAnalysisData();
+  const [data, sim] = await Promise.all([loadAnalysisData(), loadSim(today)]);
   const state = initialState(ctx.params, data, today);
 
   root.innerHTML = `
@@ -194,6 +196,7 @@ export async function renderAnalysis(root, ctx) {
     return [
       cashflowSection(keys, labels, titles),
       assetSection(keys, labels, titles),
+      simSection(),
       categorySection(),
       investSection(keys, labels, titles),
       budgetSection(),
@@ -385,6 +388,16 @@ export async function renderAnalysis(root, ctx) {
       <p class="list-caption">点線は、今日の総資産に、来月末（${escapeHTML(formatDateLabel(f.date))}）までの給料の見込み（シフトから計算）・予定の収入と支出・カードの引き落とし予定を足し引きした見込みです。まだ記録していないものだけを数えます${
         overdue ? `（日付を過ぎてまだ記録していないもの${overdue}件を含みます。受け取った・払ったものは記録すると、見込みが正しくなります）` : ''
       }。クレジットカード払いの予定は、カードの引き落とし日で数えます。振替・投資・その他の予定と、金額が未定の予定は含みません。給料を定期設定の「収入」にも登録していると、二重に数えます。もっと先の月まで見るときは<a href="#/simulation">貯金シミュレーション</a>を使ってください。</p>`;
+  }
+
+  // ---------- 貯金シミュレーション（その画面と同じ計算・同じグラフ）【STEP 11-1】 ----------
+  function simSection() {
+    if (sim) specs.push({ id: 'sim', build: (theme) => simChartConfig(sim, theme) });
+    return `
+      <section aria-labelledby="an-sim">
+        <div class="section-head"><h2 id="an-sim">貯金シミュレーション</h2><a href="#/simulation">くわしく見る</a></div>
+        ${analysisSimHTML(sim, { chartHTML: (table) => chartCardHTML({ id: 'sim', label: 'これからの貯金額の見込み', table }), tableHTML })}
+      </section>`;
   }
 
   // ---------- 3. カテゴリー別支出 ----------
@@ -617,7 +630,7 @@ export async function renderAnalysis(root, ctx) {
             )
             .join('')}
         </ul>
-        <p class="list-caption">${escapeHTML(asOf)}の時点の貯金額です（予算・貯金目標の画面と同じ計算。今の目標金額・口座の設定で計算しています）。</p>
+        <p class="list-caption">${escapeHTML(asOf)}の時点の貯金額です（予算・貯金目標の画面と同じ計算。今の目標金額・口座の設定で計算しています）。${goals.some((g) => g.goal.countBy === 'split') ? '「分けた金額で数える」目標は、その時点までに分けた金額です。' : ''}</p>
       </section>`;
   }
 
