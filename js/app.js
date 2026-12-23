@@ -42,7 +42,8 @@
 //   #/backup                  バックアップ・データ管理（保存・復元するファイルを選ぶ・CSV出力）【STEP 9-1】
 //   #/backup/restore          復元の確認（ファイルの中身を確認してから復元する）【STEP 9-1】
 //   #/analysis[/month|year/<2026-12|2026>] グラフ・分析【STEP 9-2】
-//   #/simulation              貯金シミュレーション（月末の貯金額の見込みを、表とグラフで表示）【STEP 10-1】
+//   #/analysis/future         グラフ・分析の「これから」（月末の貯金額の見込み）【STEP 10-1 → 11-3 でグラフ・分析の中へ】
+//   #/simulation              前の専用画面のアドレス（「これから」に移る）【STEP 11-3】
 //   #/sim/new/<shift|income|expense> お試し入力の追加 ／ #/sim/<ID> お試し入力の編集・削除【STEP 10-1】
 //   #/install                 アプリとして使う（ホーム画面への追加・オフライン・データの引っ越しの案内）【STEP 9-3】
 //
@@ -103,7 +104,6 @@ import { renderGoalSplit, renderSplitMove } from './views/goal-split.js';
 import { renderBackup, renderRestoreConfirm } from './views/backup.js';
 import { renderAnalysis } from './views/analysis.js';
 import { renderInstallGuide } from './views/install-guide.js';
-import { renderSimulation } from './views/simulation.js';
 import { renderSimForm } from './views/sim-form.js';
 import { registerServiceWorker } from './pwa.js';
 
@@ -196,7 +196,7 @@ function resolveRoute(name, params) {
     case 'analysis':
       return { render: renderAnalysis, tab: 'menu' };
     case 'simulation':
-      return { render: renderSimulation, tab: 'menu' };
+      return { render: (root, ctx) => ctx.replace('#/analysis/future'), tab: 'menu' };
     case 'sim':
       return { render: renderSimForm, fullscreen: true };
     case 'install':

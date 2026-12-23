@@ -67,7 +67,7 @@ export const STORE_LABELS = {
   budgets: '予算の設定',
   savingsGoals: '貯金目標',
   goalMoves: '貯金を目標ごとに分けた記録',
-  simItems: 'お試し入力（貯金シミュレーション）',
+  simItems: 'お試し入力（これからの貯金額）',
   memos: 'メモ・やること',
   dictionary: '分類辞書',
   categories: 'カテゴリー',

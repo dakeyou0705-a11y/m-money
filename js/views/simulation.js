@@ -1,11 +1,13 @@
 // =============================================================
-// simulation.js（画面）: 貯金シミュレーション【STEP 10-1】  #/simulation
+// simulation.js（画面）: グラフ・分析の「これから」の中身【STEP 10-1】  #/analysis/future
+//
+// 【STEP 11-3】前は「貯金シミュレーション」という別の画面でした。中身はそのまま、グラフ・分析（analysis.js）の中に表示します。
 //
 // ・登録してあるシフト・予定・定期設定・カードの引き落としと、この画面の「お試し入力」から、
 //   月末の貯金額の見込みを、表とグラフで表示します（計算は ../simulation.js）。
-// ・この画面で保存するのは「お試し入力」「毎月の生活費」「いつまで計算するか」だけです。
+// ・ここで保存するのは「お試し入力」「毎月の生活費」「いつまで計算するか」だけです。
 //   残高・収支・カレンダー・定期設定は、何も変わりません。
-// ・グラフと目標の文章は、グラフ・分析の画面、ホームと同じ部品（sim-card.js）を使います【STEP 11-1】
+// ・グラフと目標の文章は、グラフ・分析の「月別」「年別」、ホームと同じ部品（sim-card.js）を使います【STEP 11-1】
 // =============================================================
 
 import { chartTheme, loadChartLibrary } from '../charts.js';
@@ -13,7 +15,6 @@ import { showToast } from '../ui.js';
 import {
   AVERAGE_MONTHS,
   lastSelectableMonth,
-  loadSimulationData,
   monthsBetween,
   saveSimSettings,
   simItemMonths,
@@ -23,8 +24,8 @@ import {
   simulate,
 } from '../simulation.js';
 import { escapeHTML, formatAmountInput, formatMonthLabel, formatShortDate, formatYen, parseAmountInput, shiftMonth, todayString } from '../utils.js';
-import { detailNavHTML, iconBadge } from './components.js';
-import { setupAmountInput } from './form-common.js';
+import { iconBadge } from './components.js';
+import { setupAmountPad, syncPad } from './amount-pad.js';
 import { diffText, goalHTML, negativeAlertHTML, simChartConfig, splitNoteHTML, toneOf } from './sim-card.js';
 
 const COLUMNS = [
@@ -43,17 +44,15 @@ const GROUP_ICONS = {
 /** 表の中の金額（動きがない月は「—」） */
 const cellText = (n) => (n ? formatYen(n, { sign: true }) : '<span class="is-muted">—</span>');
 
-export async function renderSimulation(root, ctx) {
-  const today = todayString();
+/**
+ * 「これから」の中身を root に表示する（data：../simulation.js の loadSimulationData の結果）
+ * 戻り値：{ loadChart() … グラフを描く（画面を表示したあとに呼ぶ）, current() … 今の条件で計算した結果, stop() … 片付け }
+ */
+export function mountFuture(root, data, today = todayString()) {
   const thisMonth = today.slice(0, 7);
-  const data = await loadSimulationData();
   let sim = simulate(data, today);
 
   root.innerHTML = `
-    ${detailNavHTML({ backLabel: '戻る' })}
-    <header class="large-header">
-      <h1>貯金シミュレーション</h1>
-    </header>
     <div data-role="summary"></div>
 
     <section aria-labelledby="sim-try">
@@ -101,7 +100,7 @@ export async function renderSimulation(root, ctx) {
         <li><a class="row add-row" href="#/plan/new"><span class="add-plus" aria-hidden="true">＋</span>予定（支出・収入など）を追加</a></li>
         <li><a class="row add-row" href="#/recurrings"><span class="add-plus" aria-hidden="true">＋</span>定期設定（毎月の給料・家賃など）</a></li>
       </ul>
-      <p class="list-caption">ここで登録したものはカレンダーにも入り、シミュレーションに自動で入ります。</p>
+      <p class="list-caption">ここで登録したものはカレンダーにも入り、この見込みにも自動で入ります。</p>
     </section>
 
     <div data-role="notes"></div>`;
@@ -140,11 +139,12 @@ export async function renderSimulation(root, ctx) {
 
   const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
   darkQuery.addEventListener('change', drawChart);
-  ctx.onLeave(() => {
+  function stop() {
     alive = false;
     darkQuery.removeEventListener('change', drawChart);
     chart?.destroy();
-  });
+    chart = null;
+  }
 
   /* ---------------- 表示の更新 ---------------- */
 
@@ -163,18 +163,22 @@ export async function renderSimulation(root, ctx) {
   els.living.value = data.settings.livingCost ? formatAmountInput(String(data.settings.livingCost)) : '';
   update();
 
-  /** 条件を保存して、計算し直す */
+  /** 条件を変えて計算し直し、保存する（保存を待つ間に「月別」などへ切り替えても、新しい条件が使われるように） */
   async function changeSettings(changes) {
+    const before = data.settings;
+    data.settings = { ...before, ...changes };
+    update();
     try {
-      data.settings = await saveSimSettings(changes);
-      update();
+      await saveSimSettings(changes);
     } catch (error) {
+      data.settings = before;
+      if (alive) update();
       console.error(error);
       showToast(`保存できませんでした：${error.message}`, { type: 'error' });
     }
   }
 
-  setupAmountInput(els.living);
+  setupAmountPad(els.living, { form: root });
   els.living.addEventListener('change', () => {
     const value = els.living.value.trim() ? parseAmountInput(els.living.value) : null;
     changeSettings({ livingCost: value || null });
@@ -185,9 +189,9 @@ export async function renderSimulation(root, ctx) {
   els.end.addEventListener('change', () => changeSettings({ endMonth: els.end.value || null }));
 
   root.addEventListener('click', (event) => {
-    if (event.target.closest('[data-action="back"]')) ctx.goBack('#/menu');
-    else if (event.target.closest('[data-action="use-average"]')) {
+    if (event.target.closest('[data-action="use-average"]')) {
       els.living.value = formatAmountInput(String(sim.average.amount));
+      syncPad(els.living);
       changeSettings({ livingCost: sim.average.amount || null });
     } else if (event.target.closest('[data-action="go-living"]')) {
       els.living.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -195,15 +199,17 @@ export async function renderSimulation(root, ctx) {
     }
   });
 
-  // グラフの部品は、画面を表示したあとで読み込む（表示を待たせない）
-  return () => {
+  /** グラフの部品は、画面を表示したあとで読み込む（表示を待たせない） */
+  function loadChart() {
     loadChartLibrary().then((library) => {
       if (!alive) return;
       Chart = library;
       chartState = library ? 'ready' : 'failed';
       drawChart();
     });
-  };
+  }
+
+  return { loadChart, current: () => sim, stop };
 
   /* ---------------- お試し入力の一覧 ---------------- */
 
@@ -359,7 +365,7 @@ function notesHTML(sim) {
     sim.capped ? '5年より先の予定は、計算に入っていません。' : '',
     'クレジットカード払いは、引き落とし日の月に数えます。口座どうしの移動は、貯金額が変わらないので数えません。',
     'シフトの給料を、定期設定の「収入」にも登録していると、二重に数えます。',
-    'この画面は見込みを計算するだけです。残高・収支・カレンダーは変わりません。',
+    'これは見込みを計算するだけです。残高・収支・カレンダーは変わりません。',
   ].filter(Boolean);
   return `<ul class="sim-notes">${notes.map((n) => `<li>${escapeHTML(n)}</li>`).join('')}</ul>`;
 }

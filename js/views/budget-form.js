@@ -14,6 +14,7 @@ import { listTransactionsInMonth } from '../transactions.js';
 import { showToast } from '../ui.js';
 import { currentMonthKey, escapeHTML, formatAmountInput, formatMonthLabel, formatYen, isValidMonthKey, parseAmountInput, shiftMonth } from '../utils.js';
 import { categoryIcon } from './components.js';
+import { setupAmountPad } from './amount-pad.js';
 import {
   createErrorHelpers,
   formNavHTML,
@@ -21,7 +22,6 @@ import {
   guardUnsavedChanges,
   preventEnterSubmit,
   setBusy,
-  setupAmountInput,
   takeCarried,
 } from './form-common.js';
 
@@ -97,9 +97,12 @@ export async function renderBudgetForm(root, ctx) {
   }
 
   for (const f of fields) {
-    setupAmountInput(inputOf(f), () => {
-      errorsUI.clear(f.field);
-      updateSum();
+    setupAmountPad(inputOf(f), {
+      form,
+      onChange: () => {
+        errorsUI.clear(f.field);
+        updateSum();
+      },
     });
   }
   updateSum();

@@ -148,12 +148,12 @@ export async function renderShiftBulk(root, ctx) {
     return `<p class="bulk-warning">⚠️ ${escapeHTML(datesText(conflicts))}は、同じバイト先のシフトと時間が重なるため登録しません。</p>`;
   }
 
-  /** 貯金シミュレーションのお試し入力と、二重に数えそうなときのお知らせ */
+  /** これからの貯金額のお試し入力と、二重に数えそうなときのお知らせ */
   function trialNoteHTML(jobId, dates) {
     const months = new Set(dates.map(monthKeyOf));
     const items = simItems.filter((item) => item.type === 'shift' && (!item.jobId || item.jobId === jobId) && simItemMonths(item, today).some((m) => months.has(m)));
     if (!items.length) return '';
-    return `<p class="list-caption">貯金シミュレーションのお試し入力に、同じ月のバイト（${escapeHTML(items.map(simItemTitle).join('、'))}）があります。同じ内容なら、登録したあとでお試し入力のほうを消してください（両方あると二重に数えます）。</p>`;
+    return `<p class="list-caption">これからの貯金額のお試し入力に、同じ月のバイト（${escapeHTML(items.map(simItemTitle).join('、'))}）があります。同じ内容なら、登録したあとでお試し入力のほうを消してください（両方あると二重に数えます）。</p>`;
   }
 
   renderCalendar();

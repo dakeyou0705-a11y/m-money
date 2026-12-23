@@ -3737,6 +3737,7 @@ button.pill-link {
 .image-row-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start; /* 金額の下に式が出ても、となりの日付の欄が伸びないように */
   gap: 8px;
 }
 
@@ -4438,6 +4439,11 @@ button.backup-row {
   margin-top: 10px;
 }
 
+/* 「これから」：期間の欄がないので、すぐ下のカードとのすき間を入れる【STEP 11-3】 */
+.analysis-controls .segmented:last-child {
+  margin-bottom: 14px;
+}
+
 .month-switcher button.icon-btn {
   border: 0;
   background: transparent;
@@ -4865,7 +4871,7 @@ button.backup-row {
 }
 
 /* =============================================================
- * テンキー入力（支出・収入の金額。足し算ができる）
+ * テンキー入力（数字の欄すべて。金額は足し算ができる）
  * ============================================================= */
 
 /* 金額の下に出す、足し算の式 */
@@ -4877,6 +4883,15 @@ button.backup-row {
   line-height: 1.4;
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
+}
+
+/* 小さい欄（右寄せの金額）の式は、右に寄せる */
+.amount-formula.is-row {
+  text-align: right;
+}
+
+.image-row-edit .amount-formula.is-row {
+  text-align: left; /* 画像から入力の入出金は、金額の欄が左寄せ */
 }
 
 .amount-pad {
@@ -4967,12 +4982,21 @@ button.backup-row {
 }
 
 /* テンキーが出ている間は、下のほうの項目もテンキーの上まで動かせるようにする */
-.tx-form.has-amount-pad {
+.has-amount-pad {
   padding-bottom: calc(env(safe-area-inset-bottom) + 260px);
 }
 
+/* 小さいスマホで、長い見出しに押されて金額の欄が見えなくならないように（見出しのほうを折り返す） */
+.view-pay-year .form-row > label {
+  flex: 0 1 auto;
+}
+
+.view-pay-year .form-row input[type="text"] {
+  min-width: 100px;
+}
+
 /* =============================================================
- * 貯金シミュレーション【STEP 10-1】
+ * グラフ・分析の「これから」とお試し入力【STEP 10-1】
  * ============================================================= */
 .sim-summary {
   margin-top: 4px;
@@ -5626,7 +5650,7 @@ button.backup-row {
 }
 
 /* =============================================================
- * 貯金シミュレーションを、グラフ・分析とホームにも表示【STEP 11-1】
+ * これからの貯金額を、グラフ・分析の「月別」「年別」とホームにも表示【STEP 11-1】
  * ============================================================= */
 /* グラフ・分析：目標に届く月 */
 .sim-outlook {

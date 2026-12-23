@@ -21,6 +21,7 @@ import {
 import { alertDialog, confirmDialog, showToast } from '../ui.js';
 import { escapeHTML, formatAmountInput, parseAmountInput, parseQuantityInput, todayString } from '../utils.js';
 import { emptyState } from './components.js';
+import { setupAmountPad, setupNumberPad } from './amount-pad.js';
 import {
   accountOptionsHTML,
   createErrorHelpers,
@@ -29,7 +30,6 @@ import {
   guardUnsavedChanges,
   preventEnterSubmit,
   setBusy,
-  setupAmountInput,
 } from './form-common.js';
 
 export async function renderHoldingForm(root, ctx) {
@@ -92,9 +92,10 @@ export async function renderHoldingForm(root, ctx) {
   const initialSnapshot = formSnapshot(form);
   const isDirty = () => !saving && formSnapshot(form) !== initialSnapshot;
 
-  setupAmountInput(els.monthly, () => errorsUI.clear('monthlyContribution'));
-  if (els.cost) setupAmountInput(els.cost, () => errorsUI.clear('cost'));
-  if (els.valuation) setupAmountInput(els.valuation, () => errorsUI.clear('valuation'));
+  setupAmountPad(els.monthly, { form, onChange: () => errorsUI.clear('monthlyContribution') });
+  if (els.cost) setupAmountPad(els.cost, { form, onChange: () => errorsUI.clear('cost') });
+  if (els.valuation) setupAmountPad(els.valuation, { form, onChange: () => errorsUI.clear('valuation') });
+  if (els.quantity) setupNumberPad(els.quantity, { form, kind: 'decimal' });
   els.quantity?.addEventListener('input', () => errorsUI.clear('quantity'));
   els.name.addEventListener('input', () => errorsUI.clear('name'));
   els.account.addEventListener('change', () => errorsUI.clear('accountId'));

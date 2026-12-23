@@ -56,7 +56,6 @@ import {
   planDeleteNote,
   preventEnterSubmit,
   setBusy,
-  setupAmountInput,
   takeCarried,
 } from './form-common.js';
 
@@ -534,7 +533,7 @@ export async function renderTransactionForm(root, ctx) {
   });
 
   const amountPad = setupAmountPad(els.amount, { form, onChange: () => errorsUI.clear('amount') }); // 足し算のできるテンキー
-  if (els.gross) setupAmountInput(els.gross, () => errorsUI.clear('grossPay'));
+  if (els.gross) setupAmountPad(els.gross, { form, onChange: () => errorsUI.clear('grossPay') });
   preventEnterSubmit(form);
   guardUnsavedChanges(ctx, form, isDirty);
 

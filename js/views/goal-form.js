@@ -21,6 +21,7 @@ import { escapeHTML, formatAmountInput, formatDateTime, formatMonthLabel, format
 import { deadlineText, goalBarHTML } from './budget.js';
 import { detailNavHTML, iconBadge } from './components.js';
 import { moveButtonsHTML, overAlertHTML } from './goal-split.js';
+import { setupAmountPad } from './amount-pad.js';
 import {
   amountCardHTML,
   createErrorHelpers,
@@ -30,7 +31,6 @@ import {
   notFoundTemplate,
   preventEnterSubmit,
   setBusy,
-  setupAmountInput,
 } from './form-common.js';
 
 const percentText = (ratio) => `${Math.floor(Math.max(0, ratio) * 100)}%`;
@@ -229,11 +229,14 @@ export async function renderGoalForm(root, ctx) {
   const initialSnapshot = formSnapshot(form, [countBy]);
   const isDirty = () => !saving && formSnapshot(form, [countBy]) !== initialSnapshot;
 
-  setupAmountInput(els.target, () => {
-    errorsUI.clear('target');
-    updateCurrent();
+  setupAmountPad(els.target, {
+    form,
+    onChange: () => {
+      errorsUI.clear('target');
+      updateCurrent();
+    },
   });
-  setupAmountInput(els.monthly, () => errorsUI.clear('monthly'));
+  setupAmountPad(els.monthly, { form, onChange: () => errorsUI.clear('monthly') });
   els.name.addEventListener('input', () => errorsUI.clear('name'));
   els.deadline.addEventListener('change', () => {
     errorsUI.clear('deadline');
@@ -387,7 +390,7 @@ function template({ isNew, existing, choices, assets, splitNow, free }) {
             <p class="field-error" data-error-for="monthly" aria-live="polite"></p>
           </div>
         </div>
-        <p class="list-caption">この目標のために分けた金額だけを数えます。保存したあと、目標の画面の「入れる」で分けられます（まだ分けていないお金 ${formatYen(free)}${splitNow ? `・この目標に分けてある金額 ${formatYen(splitNow)}` : ''}）。毎月貯める額は、貯金シミュレーションで届く月を計算するためのもので、自動では入りません。</p>
+        <p class="list-caption">この目標のために分けた金額だけを数えます。保存したあと、目標の画面の「入れる」で分けられます（まだ分けていないお金 ${formatYen(free)}${splitNow ? `・この目標に分けてある金額 ${formatYen(splitNow)}` : ''}）。毎月貯める額は、グラフ・分析の「これから」で届く月を計算するためのもので、自動では入りません。</p>
       </div>
 
       <div data-for="accounts">

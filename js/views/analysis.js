@@ -1,14 +1,15 @@
 // =============================================================
-// analysis.js（画面）: グラフ・分析【STEP 9-2】  #/analysis[/<month|year>/<2026-12|2026>]
+// analysis.js（画面）: グラフ・分析【STEP 9-2】  #/analysis[/<month|year>/<2026-12|2026>]  ／  #/analysis/future
 //
 // ・上の「月別／年別」と ‹ › で期間を選ぶと、下のグラフ・表がすべてその期間に切り替わります。
+// ・「これから」は、今日から先の貯金額の見込みです（中身は simulation.js。前の「貯金シミュレーション」の画面）【STEP 11-3】
 //     月別：選んだ月までの12か月 ／ 年別：選んだ年までの5年（データのある最初の期間から）
 // ・表示する内容（仕様書「11. グラフ・分析機能」）
 //     収支（月別の収入・支出・収支）、資産の推移（総資産・現金・銀行預金・投資資産。今月を表示しているときは来月末の見込みを点線で）、
-//     貯金シミュレーション（これからの貯金額。選んだ期間に関係なく、いつも今日から先）【STEP 11-1】、
+//     これからの貯金額（選んだ期間に関係なく、いつも今日から先）【STEP 11-1】、
 //     カテゴリー別支出、投資損益、予算の使用状況、貯金目標の達成率、比較（前月・前年同月・前年）
 // ・どのグラフも「数値を表で見る」で、正確な金額を確認できます。
-// ・この画面は見るだけです。データは何も変えず、何も保存しません。
+// ・「月別」「年別」は見るだけです。データは何も変えず、何も保存しません（「これから」で保存するものは simulation.js を参照）。
 //
 // 表示の切り替えでは、画面を作り直さず URL だけを書き換えます（カレンダーと同じ）。
 // =============================================================
@@ -42,12 +43,16 @@ import { payrollRow } from './shifts.js';
 import { statementRow } from './card-detail.js';
 import { getJobs } from '../jobs.js';
 import { budgetBadgeHTML, budgetBarHTML, goalBarHTML, remainingText } from './budget.js';
-import { analysisSimHTML, loadSim, simChartConfig } from './sim-card.js';
+import { analysisSimHTML, loadSimWithData, simChartConfig } from './sim-card.js';
+import { mountFuture } from './simulation.js';
 
 const TYPES = [
   { id: 'month', label: '月別', unit: '月', current: '今月' },
   { id: 'year', label: '年別', unit: '年', current: '今年' },
 ];
+
+/** 切り替えボタン：期間（月別・年別）と、今日から先の見込み（これから）【STEP 11-3】 */
+const TABS = [...TYPES, { id: 'future', label: 'これから' }];
 
 const percentText = (ratio) => `${Math.floor(Math.max(0, ratio) * 100)}%`;
 const DELETED_CATEGORY = { icon: '❔', color: 'gray', name: '未分類' }; // 見つからないカテゴリー（ほかの画面と同じ呼び方）
@@ -61,7 +66,11 @@ const diffText = (n) => (n === 0 ? '±¥0' : formatYen(n, { sign: true }));
 
 export async function renderAnalysis(root, ctx) {
   const today = todayString();
-  const [data, sim] = await Promise.all([loadAnalysisData(), loadSim(today)]);
+  const [data, simLoaded] = await Promise.all([loadAnalysisData(), loadSimWithData(today)]);
+  let sim = simLoaded?.sim || null; // これからの貯金額（計算できないときは null）
+  let future = null; // 「これから」を表示しているとき：その中身（simulation.js）
+  let shown = false; // 画面を表示し終わったか
+  const hasData = Boolean(firstDataMonth(data)); // 「月別」「年別」に出すデータがあるか
   const state = initialState(ctx.params, data, today);
 
   root.innerHTML = `
@@ -77,16 +86,14 @@ export async function renderAnalysis(root, ctx) {
     if (event.target.closest('[data-action="back"]')) ctx.goBack('#/menu');
   });
 
-  // データが何もないとき
-  if (!firstDataMonth(data)) {
-    els.body.innerHTML = emptyState({
+  /** 「月別」「年別」に出すデータが何もないとき（「これから」は、データがなくても使える） */
+  const emptyHTML = () =>
+    emptyState({
       icon: '📊',
       title: 'まだグラフにするデータがありません',
       message: '家計簿の記録や、口座の残高を登録すると、収支・資産の推移などのグラフが表示されます。',
       action: { href: '#/add/expense', label: '記録を追加する' },
     });
-    return;
-  }
 
   /* ---------------- グラフ（Chart.js） ---------------- */
 
@@ -103,6 +110,7 @@ export async function renderAnalysis(root, ctx) {
 
   function drawCharts() {
     destroyCharts();
+    if (state.future) return; // 「これから」のグラフは simulation.js が描く
     if (chartState === 'failed') {
       root.querySelectorAll('[data-chart-note]').forEach((el) => {
         el.hidden = false;
@@ -132,20 +140,24 @@ export async function renderAnalysis(root, ctx) {
     alive = false;
     darkQuery.removeEventListener('change', onSchemeChange);
     destroyCharts();
+    future?.stop();
   });
 
   /* ---------------- 期間の切り替え ---------------- */
 
   function controlsHTML() {
+    const selected = state.future ? 'future' : state.type;
+    const tabs = `
+        <div class="segmented" role="group" aria-label="表示の切り替え">
+          ${TABS.map((t) => `<button type="button" data-type="${t.id}" aria-pressed="${t.id === selected}">${t.label}</button>`).join('')}
+        </div>`;
+    if (state.future || !hasData) return `<div class="analysis-controls">${tabs}</div>`; // 期間は選ばない
     const { first, last } = periodLimits(state.type, data, today);
     const type = TYPES.find((t) => t.id === state.type);
     const keys = seriesKeys(state.type, state.key, data, today);
     const range = keys.length > 1 ? `${periodLabel(state.type, keys[0])}〜${periodLabel(state.type, keys[keys.length - 1])}（${keys.length}${state.type === 'year' ? '年' : 'か月'}）` : periodLabel(state.type, keys[0]);
     return `
-      <div class="analysis-controls">
-        <div class="segmented" role="group" aria-label="集計の単位">
-          ${TYPES.map((t) => `<button type="button" data-type="${t.id}" aria-pressed="${t.id === state.type}">${t.label}</button>`).join('')}
-        </div>
+      <div class="analysis-controls">${tabs}
         <div class="month-switcher card">
           <button type="button" class="icon-btn" data-move="-1" aria-label="前の${type.unit}へ" ${state.key <= first ? 'disabled' : ''}>${ICONS.chevronLeft}</button>
           <div class="month-center">
@@ -159,20 +171,43 @@ export async function renderAnalysis(root, ctx) {
   }
 
   function update({ focus = null } = {}) {
-    history.replaceState(history.state, '', `#/analysis/${state.type}/${state.key}`);
+    history.replaceState(history.state, '', state.future ? '#/analysis/future' : `#/analysis/${state.type}/${state.key}`);
+    if (future) {
+      sim = future.current(); // 「これから」で変えた条件を、「月別」「年別」の欄にも反映する
+      future.stop();
+      future = null;
+    }
     els.controls.innerHTML = controlsHTML();
     specs = [];
-    els.body.innerHTML = bodyHTML();
+    if (state.future) showFuture();
+    else els.body.innerHTML = hasData ? bodyHTML() : emptyHTML();
     drawCharts();
     if (focus) els.controls.querySelector(focus)?.focus({ preventScroll: true });
   }
 
+  /** 「これから」：今日から先の貯金額の見込み【STEP 11-3】 */
+  function showFuture() {
+    if (!simLoaded) {
+      els.body.innerHTML = '<p class="empty-day card">これからの貯金額を計算できませんでした。ページを再読み込みして、もう一度お試しください。</p>';
+      return;
+    }
+    const box = document.createElement('div');
+    els.body.replaceChildren(box);
+    future = mountFuture(box, simLoaded.data, today);
+    if (shown) future.loadChart();
+  }
+
   els.controls.addEventListener('click', (event) => {
     const typeBtn = event.target.closest('[data-type]');
-    if (typeBtn && typeBtn.dataset.type !== state.type) {
-      state.key = convertKey(state.type, typeBtn.dataset.type, state.key, data, today);
-      state.type = typeBtn.dataset.type;
-      update({ focus: `[data-type="${state.type}"]` });
+    if (typeBtn) {
+      const next = typeBtn.dataset.type;
+      if (next === (state.future ? 'future' : state.type)) return;
+      state.future = next === 'future'; // 「これから」の間も、前に見ていた期間は覚えておく
+      if (!state.future) {
+        state.key = convertKey(state.type, next, state.key, data, today);
+        state.type = next;
+      }
+      update({ focus: `[data-type="${next}"]` });
       return;
     }
     const move = event.target.closest('[data-move]');
@@ -387,15 +422,15 @@ export async function renderAnalysis(root, ctx) {
       </div>
       <p class="list-caption">点線は、今日の総資産に、来月末（${escapeHTML(formatDateLabel(f.date))}）までの給料の見込み（シフトから計算）・予定の収入と支出・カードの引き落とし予定を足し引きした見込みです。まだ記録していないものだけを数えます${
         overdue ? `（日付を過ぎてまだ記録していないもの${overdue}件を含みます。受け取った・払ったものは記録すると、見込みが正しくなります）` : ''
-      }。クレジットカード払いの予定は、カードの引き落とし日で数えます。振替・投資・その他の予定と、金額が未定の予定は含みません。給料を定期設定の「収入」にも登録していると、二重に数えます。もっと先の月まで見るときは<a href="#/simulation">貯金シミュレーション</a>を使ってください。</p>`;
+      }。クレジットカード払いの予定は、カードの引き落とし日で数えます。振替・投資・その他の予定と、金額が未定の予定は含みません。給料を定期設定の「収入」にも登録していると、二重に数えます。もっと先の月までの貯金額は、<a href="#/analysis/future">「これから」</a>で見られます。</p>`;
   }
 
-  // ---------- 貯金シミュレーション（その画面と同じ計算・同じグラフ）【STEP 11-1】 ----------
+  // ---------- これからの貯金額（「これから」と同じ計算・同じグラフ）【STEP 11-1】 ----------
   function simSection() {
     if (sim) specs.push({ id: 'sim', build: (theme) => simChartConfig(sim, theme) });
     return `
       <section aria-labelledby="an-sim">
-        <div class="section-head"><h2 id="an-sim">貯金シミュレーション</h2><a href="#/simulation">くわしく見る</a></div>
+        <div class="section-head"><h2 id="an-sim">これからの貯金額</h2><a href="#/analysis/future">くわしく見る</a></div>
         ${analysisSimHTML(sim, { chartHTML: (table) => chartCardHTML({ id: 'sim', label: 'これからの貯金額の見込み', table }), tableHTML })}
       </section>`;
   }
@@ -695,21 +730,27 @@ export async function renderAnalysis(root, ctx) {
   update();
 
   // Chart.js は、画面を表示したあとに読み込む（読み込み中も、表と数字は見られる）
-  Chart = await loadChartLibrary();
-  if (!alive) return;
-  chartState = Chart ? 'ready' : 'failed';
-  drawCharts();
+  return () => {
+    shown = true;
+    future?.loadChart();
+    loadChartLibrary().then((library) => {
+      if (!alive) return;
+      Chart = library;
+      chartState = library ? 'ready' : 'failed';
+      drawCharts();
+    });
+  };
 }
 
 /* ---------------- 小さな部品 ---------------- */
 
-/** URL から最初の期間を決める（データのある範囲・今月までに収める） */
+/** URL から最初の期間を決める（データのある範囲・今月までに収める）。future：「これから」を表示する */
 function initialState(params, data, today) {
   const type = params[0] === 'year' ? 'year' : 'month';
   const raw = params[1];
   const valid = type === 'year' ? isValidYearKey(raw) : isValidMonthKey(raw);
   const key = valid ? raw : currentKey(type, today);
-  return { type, key: clampKey(type, key, data, today) };
+  return { type, key: clampKey(type, key, data, today), future: params[0] === 'future' };
 }
 
 /** 選べる範囲に収める */

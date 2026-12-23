@@ -44,7 +44,8 @@ import {
   todayString,
 } from '../utils.js';
 import { cardHintText, cardOptionsHTML } from './card-common.js';
-import { accountOptionsHTML, setupAmountInput } from './form-common.js';
+import { setupAmountPad, setupNumberPad } from './amount-pad.js';
+import { accountOptionsHTML } from './form-common.js';
 import { defaultAccountFor } from './transaction-form.js';
 
 const TYPES = [
@@ -334,9 +335,12 @@ export async function renderImageInput(root, ctx) {
         <summary>読み取った文字を見る</summary>
         <pre>${escapeHTML(state.ocr?.text || '（文字は読み取れませんでした）')}</pre>
       </details>`;
-    els.confirm.querySelectorAll('[data-amount]').forEach((input) => setupAmountInput(input));
+    els.confirm.querySelectorAll('[data-amount]').forEach((input) => setupAmountPad(input, { form: root }));
+    els.confirm.querySelectorAll('.image-item-amount').forEach((input) => setupNumberPad(input, { form: root, kind: 'signed' })); // 値引きはマイナス
     if (focusKey) els.confirm.querySelector(`[data-bind="${CSS.escape(focusKey)}"]`)?.focus();
   }
+
+  const shownParts = new WeakMap(); // 場所 → 今出している内容（refreshDerived で使う）
 
   /** 入力のたびに変わる部分だけを描き直す（入力中の欄はそのまま） */
   function refreshDerived() {
@@ -345,7 +349,9 @@ export async function renderImageInput(root, ctx) {
     if (!d) return;
     const set = (role, html) => {
       const el = els.confirm.querySelector(`[data-role="${role}"]`);
-      if (el) el.innerHTML = html;
+      if (!el || shownParts.get(el) === html) return; // 同じ内容なら作り直さない（金額を打ってすぐ「保存」を押しても、ボタンが消えないように）
+      el.innerHTML = html;
+      shownParts.set(el, html);
     };
     if (d.kind === 'receipt') {
       set('dup', duplicateHTML(d));

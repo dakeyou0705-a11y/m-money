@@ -18,6 +18,7 @@ import {
 import { alertDialog, confirmDialog, showToast } from '../ui.js';
 import { escapeHTML, parseAmountInput, todayString } from '../utils.js';
 import { iconBadge } from './components.js';
+import { setupAmountPad } from './amount-pad.js';
 import {
   amountCardHTML,
   createErrorHelpers,
@@ -26,7 +27,6 @@ import {
   guardUnsavedChanges,
   preventEnterSubmit,
   setBusy,
-  setupAmountInput,
 } from './form-common.js';
 
 /** 種類ごとの入力欄の見出しと例 */
@@ -127,7 +127,7 @@ export async function renderAccountForm(root, ctx) {
   els.institution.addEventListener('input', () => errorsUI.clear('institution'));
   els.name.addEventListener('input', () => errorsUI.clear('name'));
   els.date?.addEventListener('input', () => errorsUI.clear('date'));
-  if (els.balance) setupAmountInput(els.balance, () => errorsUI.clear('balance'));
+  if (els.balance) setupAmountPad(els.balance, { form, onChange: () => errorsUI.clear('balance') });
   preventEnterSubmit(form);
   guardUnsavedChanges(ctx, form, isDirty);
 

@@ -26,7 +26,7 @@ export const STORES = Object.freeze({
   planLabels: 'planLabels', // 予定のラベル（「学校」「バイト」など、予定を色分けするための名前と色）【STEP 7】
   budgets: 'budgets', // 予算（月間予算・カテゴリー別予算。「何月から」いくらかを保存する）【STEP 8】
   savingsGoals: 'savingsGoals', // 貯金目標（目標金額・期限・貯金として数える口座。お金は動かさない）【STEP 8】
-  simItems: 'simItems', // 貯金シミュレーションの「お試し入力」（カレンダー・家計簿・残高には関係しない）【STEP 10-1】
+  simItems: 'simItems', // これからの貯金額の「お試し入力」（カレンダー・家計簿・残高には関係しない）【STEP 10-1】
   memos: 'memos', // 日付なしのメモ・やること（家計簿・残高・予定には関係しない）【STEP 10-4】
   goalMoves: 'goalMoves', // 貯金を目標ごとに分けた記録（入れる・出す・移す。印だけなので、残高・収支は変わらない）【STEP 11-2】
 });
@@ -131,7 +131,7 @@ function upgradeDatabase(db, oldVersion, upgradeTx) {
     db.createObjectStore(STORES.savingsGoals, { keyPath: 'id' });
   }
   if (oldVersion < 9) {
-    // 【STEP 10-1】貯金シミュレーションの「お試し入力」の保存場所を追加（既存のデータには触らない）
+    // 【STEP 10-1】これからの貯金額の「お試し入力」の保存場所を追加（既存のデータには触らない）
     db.createObjectStore(STORES.simItems, { keyPath: 'id' });
   }
   if (oldVersion < 10) {

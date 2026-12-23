@@ -26,6 +26,7 @@ import {
   parseQuantityInput,
   todayString,
 } from '../utils.js';
+import { setupAmountPad, setupNumberPad, syncPad } from './amount-pad.js';
 import {
   accountOptionsHTML,
   amountCardHTML,
@@ -39,7 +40,6 @@ import {
   planDeleteNote,
   preventEnterSubmit,
   setBusy,
-  setupAmountInput,
   takeCarried,
 } from './form-common.js';
 import { cardHintText, cardOptionsHTML, defaultCardId } from './card-common.js';
@@ -198,6 +198,7 @@ export async function renderInvestForm(root, ctx) {
         else if (Number.isInteger(amount) && row.valuation > 0) cost = Math.round(row.cost * Math.min(1, amount / row.valuation));
       }
       els.cost.value = cost === '' ? '' : formatAmountInput(String(cost));
+      syncPad(els.cost);
     }
     updateGain();
   }
@@ -254,6 +255,7 @@ export async function renderInvestForm(root, ctx) {
     accountTouched = true;
     errorsUI.clear('toAccountId');
   });
+  setupNumberPad(els.quantity, { form, kind: 'decimal' });
   els.quantity.addEventListener('input', () => {
     errorsUI.clear('quantity');
     updateCost();
@@ -263,14 +265,20 @@ export async function renderInvestForm(root, ctx) {
     updateCardItem();
   });
 
-  setupAmountInput(els.amount, () => {
-    errorsUI.clear('amount');
-    updateCost();
+  setupAmountPad(els.amount, {
+    form,
+    onChange: () => {
+      errorsUI.clear('amount');
+      updateCost();
+    },
   });
-  setupAmountInput(els.cost, () => {
-    costTouched = true;
-    errorsUI.clear('costBasis');
-    updateGain();
+  setupAmountPad(els.cost, {
+    form,
+    onChange: () => {
+      costTouched = true;
+      errorsUI.clear('costBasis');
+      updateGain();
+    },
   });
   preventEnterSubmit(form);
   guardUnsavedChanges(ctx, form, isDirty);

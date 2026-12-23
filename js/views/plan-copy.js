@@ -196,7 +196,7 @@ function copyTemplate(plan) {
   if (plan.checklist?.length) notes.push('チェックリストのチェックは、全部外れた状態になります。');
   if (plan.endDate && plan.endDate > plan.date) notes.push('何日も続く予定は、選んだ日から同じ日数の予定になります。');
   if (plan.recurringId) notes.push('定期設定とはつながりません。定期設定を変えても、コピーした予定は変わりません。');
-  if (plan.kind !== 'event') notes.push('残高と収支は変わりません（来月の見込みや貯金シミュレーションには、予定として入ります）。');
+  if (plan.kind !== 'event') notes.push('残高と収支は変わりません（来月の見込みと、これからの貯金額には、予定として入ります）。');
   return `
     <form class="tx-form bulk-form" novalidate>
       ${formNavHTML('予定をコピー', 'コピー')}

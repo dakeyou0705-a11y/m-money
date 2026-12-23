@@ -42,6 +42,7 @@ import {
   todayString,
 } from '../utils.js';
 import { colorDotHTML, emptyState } from './components.js';
+import { setupAmountPad, syncPad } from './amount-pad.js';
 import {
   createErrorHelpers,
   formNavHTML,
@@ -49,7 +50,6 @@ import {
   notFoundTemplate,
   preventEnterSubmit,
   setBusy,
-  setupAmountInput,
 } from './form-common.js';
 
 export async function renderShiftForm(root, ctx) {
@@ -262,6 +262,7 @@ export function setupShiftFields(form, { jobs, allShifts, existing = null, jobId
       els.wage.value = formatAmountInput(String(job.hourlyWage));
       els.transport.value = job.transport ? formatAmountInput(String(job.transport)) : '';
     }
+    [els.wage, els.transport].forEach(syncPad);
     renderPresets();
   }
 
@@ -327,16 +328,17 @@ export function setupShiftFields(form, { jobs, allShifts, existing = null, jobId
     errorsUI.clear('breakMinutes');
     onChange();
   });
-  setupAmountInput(els.wage, () => {
-    wageTouched = true;
-    errorsUI.clear('hourlyWage');
-    onChange();
-  });
-  setupAmountInput(els.transport, () => {
-    wageTouched = true;
-    errorsUI.clear('transport');
-    onChange();
-  });
+  const wageField = (input, field) =>
+    setupAmountPad(input, {
+      form,
+      onChange: () => {
+        wageTouched = true;
+        errorsUI.clear(field);
+        onChange();
+      },
+    });
+  wageField(els.wage, 'hourlyWage');
+  wageField(els.transport, 'transport');
 
   // ---------- 「よく使う時間」に保存 ----------
   function closePatternRow() {

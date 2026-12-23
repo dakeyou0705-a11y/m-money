@@ -28,6 +28,7 @@ import {
   todayString,
 } from '../utils.js';
 import { cardOptionsHTML, defaultCardId, nearestStatementMonth, statementLabel, statementOptionsHTML } from './card-common.js';
+import { setupAmountPad } from './amount-pad.js';
 import {
   accountOptionsHTML,
   amountCardHTML,
@@ -41,7 +42,6 @@ import {
   planDeleteNote,
   preventEnterSubmit,
   setBusy,
-  setupAmountInput,
   takeCarried,
 } from './form-common.js';
 
@@ -269,7 +269,7 @@ export async function renderTransferForm(root, ctx) {
     // 締め分を自分で選んでいなければ、日付に近い引き落とし日の締め分を選び直す
     if (!statementTouched && findCard(els.card.value) && isValidDateString(els.date.value)) renderStatements(null);
   });
-  setupAmountInput(els.amount, () => errorsUI.clear('amount'));
+  setupAmountPad(els.amount, { form, onChange: () => errorsUI.clear('amount') });
   preventEnterSubmit(form);
   guardUnsavedChanges(ctx, form, isDirty);
 

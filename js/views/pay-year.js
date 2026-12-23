@@ -13,7 +13,7 @@ import { listAllTransactions } from '../transactions.js';
 import { showToast } from '../ui.js';
 import { escapeHTML, formatAmountInput, formatDateLabel, formatYen, parseAmountInput, todayString } from '../utils.js';
 import { ICONS, detailNavHTML, iconBadge } from './components.js';
-import { setupAmountInput } from './form-common.js';
+import { setupAmountPad, syncPad } from './amount-pad.js';
 
 const monthNumber = (key) => Number(key.slice(5));
 const WARN_RATIO = 0.8; // 上限の80%から色を変える（予算と同じ）
@@ -95,6 +95,7 @@ export async function renderPayYear(root, ctx) {
     els.transport.checked = settings.includeTransport;
     els.extra.value = amountText(settings.extra[year]);
     els.extraYear.textContent = `（${year}年）`;
+    [els.limit, els.extra].forEach(syncPad);
   }
 
   function update() {
@@ -122,7 +123,7 @@ export async function renderPayYear(root, ctx) {
 
   const readAmount = (input) => (input.value.trim() ? parseAmountInput(input.value) || null : null);
   [els.limit, els.extra].forEach((input) => {
-    setupAmountInput(input);
+    setupAmountPad(input, { form: root });
     input.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' && !event.isComposing) input.blur(); // Enterで決定（change が動く）
     });

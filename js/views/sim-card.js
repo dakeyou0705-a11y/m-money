@@ -1,10 +1,10 @@
 // =============================================================
-// sim-card.js : 貯金シミュレーションの表示の部品【STEP 11-1】
+// sim-card.js : 「これからの貯金額」の表示の部品【STEP 11-1】
 //
 // 次の3つの画面で、同じ部品・同じ計算（../simulation.js）を使います（金額が画面ごとに違わないように）。
-//   ・貯金シミュレーション（#/simulation）… グラフ・目標の文章
-//   ・グラフ・分析（#/analysis）          … 「貯金シミュレーション」の欄（グラフ・表・目標に届く月）
-//   ・ホーム                              … 一番下のカード（最後の月末の見込み額と、小さなグラフ）
+//   ・グラフ・分析の「これから」（#/analysis/future）… グラフ・目標の文章
+//   ・グラフ・分析の「月別」「年別」（#/analysis）   … 「これからの貯金額」の欄（グラフ・表・目標に届く月）
+//   ・ホーム                                         … 一番下のカード（最後の月末の見込み額と、小さなグラフ）
 //
 // ・ここにあるのは表示だけです。データは何も変えず、何も保存しません。
 // =============================================================
@@ -102,18 +102,22 @@ export function simChartConfig(sim, theme, { small = false } = {}) {
 
 /* ---------------- グラフ・分析の画面の欄 ---------------- */
 
-/** シミュレーションに入れるものが何もないか（残高の記録も、これから動くお金もない） */
+/** 計算に入れるものが何もないか（残高の記録も、これから動くお金もない） */
 const isEmptySim = (sim) => !sim.recorded && !sim.months.some((m) => m.items.length);
 
-/** シミュレーションを計算する（計算できないときは null。ほかの部分の表示を止めないため） */
-export async function loadSim(today = todayString()) {
+/** これからの貯金額を計算する。戻り値：{ data, sim }（計算できないときは null。ほかの部分の表示を止めないため） */
+export async function loadSimWithData(today = todayString()) {
   try {
-    return simulate(await loadSimulationData(), today);
+    const data = await loadSimulationData();
+    return { data, sim: simulate(data, today) };
   } catch (error) {
     console.error(error);
     return null;
   }
 }
+
+/** 計算した結果だけ（ホームで使う） */
+export const loadSim = async (today) => (await loadSimWithData(today))?.sim || null;
 
 /** 計算の条件についての注意（生活費が入っていない・お試し入力が入っている・残高の記録がない） */
 function conditionNotes(sim) {
@@ -125,17 +129,17 @@ function conditionNotes(sim) {
 }
 
 /**
- * グラフ・分析：「貯金シミュレーション」の中身（見出しの下）
+ * グラフ・分析の「月別」「年別」：「これからの貯金額」の中身（見出しの下）
  * chartHTML(table) … グラフの入れ物を作る関数（グラフ・分析の画面のものを使う）
  */
 export function analysisSimHTML(sim, { chartHTML, tableHTML }) {
-  if (!sim) return '<p class="empty-day card">計算できませんでした。貯金シミュレーションの画面を開いて確認してください。</p>';
+  if (!sim) return '<p class="empty-day card">計算できませんでした。ページを再読み込みして、もう一度お試しください。</p>';
   if (isEmptySim(sim)) {
     return `
       <div class="card notice-card">
         <p class="notice-title">これから動くお金がまだありません</p>
-        <p class="notice-text">残高・シフト・予定・定期設定を登録するか、シミュレーションの画面で「お試し入力」をすると、これからの貯金額が表示されます。</p>
-        <a class="btn btn-secondary btn-small" href="#/simulation">シミュレーションを開く</a>
+        <p class="notice-text">残高・シフト・予定・定期設定を登録するか、「これから」で「お試し入力」をすると、これからの貯金額が表示されます。</p>
+        <a class="btn btn-secondary btn-small" href="#/analysis/future">「これから」を開く</a>
       </div>`;
   }
   const notes = conditionNotes(sim);
@@ -157,20 +161,20 @@ export function analysisSimHTML(sim, { chartHTML, tableHTML }) {
     </div>
     ${chartHTML(table)}
     ${sim.goals.length || negativeMonth(sim) ? `<div class="card sim-outlook">${sim.goals.map(goalHTML).join('')}${splitNoteHTML(sim)}${negativeAlertHTML(sim)}</div>` : ''}
-    <p class="list-caption">いつも今日から先の見込みです（上で選んだ期間では変わりません）。貯金額 ＝ 現金・銀行・電子マネーなどの残高の合計で、投資は含みません。${notes.join('')}お試し入力・生活費・いつまで計算するかは、<a href="#/simulation">貯金シミュレーション</a>の画面で変えられます。</p>`;
+    <p class="list-caption">いつも今日から先の見込みです（上で選んだ期間では変わりません）。貯金額 ＝ 現金・銀行・電子マネーなどの残高の合計で、投資は含みません。${notes.join('')}お試し入力・生活費・いつまで計算するかは、<a href="#/analysis/future">「これから」</a>で変えられます。</p>`;
 }
 
 /* ---------------- ホームの一番下のカード ---------------- */
 
 export function homeSimCardHTML(sim) {
   // 計算できないとき・何も登録していないときは、入口のリンクだけ
-  if (!sim || isEmptySim(sim)) return '<p class="budget-setup-link"><a href="#/simulation">🔮 貯金シミュレーションを開く</a></p>';
+  if (!sim || isEmptySim(sim)) return '<p class="budget-setup-link"><a href="#/analysis/future">🔮 これからの貯金額を見る</a></p>';
   const notes = conditionNotes(sim);
   return `
-    <section class="card summary-card sim-home-card" aria-label="貯金シミュレーション">
-      <a class="sim-home-top" href="#/simulation">
+    <section class="card summary-card sim-home-card" aria-label="これからの貯金額">
+      <a class="sim-home-top" href="#/analysis/future">
         <span class="budget-head">
-          <span class="summary-title">🔮 貯金シミュレーション</span>
+          <span class="summary-title">これからの貯金額</span>
           <span class="forecast-date">見込み</span>
         </span>
         <span class="sim-home-when">${escapeHTML(formatMonthLabel(sim.end))}末の貯金額</span>
@@ -181,7 +185,7 @@ export function homeSimCardHTML(sim) {
       </div>
       ${negativeAlertHTML(sim)}
       ${notes.length ? `<p class="forecast-note">${notes.join('')}</p>` : ''}
-      <a class="card-footer-link" href="#/simulation">表・内訳を見る<span aria-hidden="true">›</span></a>
+      <a class="card-footer-link" href="#/analysis/future">表・内訳を見る<span aria-hidden="true">›</span></a>
     </section>`;
 }
 

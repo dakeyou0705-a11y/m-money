@@ -14,7 +14,8 @@ import { confirmDialog, showToast } from '../ui.js';
 import { createId, escapeHTML, formatAmountInput, formatDateLabel, formatYen, parseAmountInput, todayString } from '../utils.js';
 import { goalBarHTML } from './budget.js';
 import { detailNavHTML } from './components.js';
-import { amountCardHTML, createErrorHelpers, formNavHTML, formSnapshot, guardUnsavedChanges, preventEnterSubmit, setBusy, setupAmountInput } from './form-common.js';
+import { setupAmountPad, syncPad } from './amount-pad.js';
+import { amountCardHTML, createErrorHelpers, formNavHTML, formSnapshot, guardUnsavedChanges, preventEnterSubmit, setBusy } from './form-common.js';
 
 const HISTORY_COUNT = 20; // 最初に表示する記録の数
 const FREE_NAME = 'まだ分けていないお金';
@@ -250,6 +251,7 @@ export async function renderSplitMove(root, ctx) {
   /** 動かせる金額の上限 */
   const limit = () => (kind === 'in' ? split.free : amountOf(els.from.value));
 
+  let shownQuick = null; // 今出している「毎月の額」などのボタン
   function update() {
     form.querySelectorAll('[data-kind]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === kind)));
     els.from.hidden = kind === 'in';
@@ -265,9 +267,10 @@ export async function renderSplitMove(root, ctx) {
       goal && goal.target > amountOf(goal.id) && goal.target - amountOf(goal.id) < max ? { amount: goal.target - amountOf(goal.id), label: `目標まで ${formatYen(goal.target - amountOf(goal.id))}` } : null,
       max > 0 ? { amount: max, label: `全部 ${formatYen(max)}` } : null,
     ].filter(Boolean);
-    els.quick.innerHTML = quick.length
+    const quickHTML = quick.length
       ? quick.map((x) => `<button type="button" class="mini-btn" data-amount="${x.amount}">${x.label}</button>`).join('')
       : `<p class="list-caption">${kind === 'in' ? `${FREE_NAME}がありません。残高を記録するか、ほかの目標から出してください。` : 'この目標には、まだお金を入れていません。'}</p>`;
+    if (quickHTML !== shownQuick) els.quick.innerHTML = shownQuick = quickHTML; // 同じ内容なら作り直さない（押している途中のボタンが消えないように）
 
     // 動かす前と後の金額
     const amount = Number(parseAmountInput(els.amount.value)) || 0;
@@ -287,9 +290,12 @@ export async function renderSplitMove(root, ctx) {
   const initial = snapshot();
   guardUnsavedChanges(ctx, form, () => !saving && snapshot() !== initial);
   preventEnterSubmit(form);
-  setupAmountInput(els.amount, () => {
-    errorsUI.clear('amount');
-    update();
+  setupAmountPad(els.amount, {
+    form,
+    onChange: () => {
+      errorsUI.clear('amount');
+      update();
+    },
   });
   form.addEventListener('change', () => {
     errorsUI.clearAll();
@@ -309,6 +315,7 @@ export async function renderSplitMove(root, ctx) {
       update();
     } else if (quick) {
       els.amount.value = formatAmountInput(quick.dataset.amount);
+      syncPad(els.amount);
       errorsUI.clear('amount');
       update();
     }

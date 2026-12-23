@@ -41,6 +41,7 @@ import {
 } from '../utils.js';
 import { cardOptionsHTML, defaultCardId } from './card-common.js';
 import { dayOptionsHTML } from './card-form.js';
+import { setupAmountPad, setupNumberPad } from './amount-pad.js';
 import {
   accountOptionsHTML,
   amountCardHTML,
@@ -50,7 +51,6 @@ import {
   guardUnsavedChanges,
   preventEnterSubmit,
   setBusy,
-  setupAmountInput,
   takeCarried,
 } from './form-common.js';
 import { labelFieldHTML, setupLabelPicker, setupTimeFields, timeFieldsHTML } from './plan-fields.js';
@@ -336,6 +336,7 @@ export async function renderRecurringForm(root, ctx) {
       updatePreview();
     }),
   );
+  setupNumberPad(els.interval, { form, kind: 'count' });
   els.interval.addEventListener('input', () => {
     errorsUI.clear('interval');
     updatePreview();
@@ -381,7 +382,7 @@ export async function renderRecurringForm(root, ctx) {
   });
   els.auto.addEventListener('change', () => errorsUI.clear('autoComplete'));
   els.name.addEventListener('input', () => errorsUI.clear('name'));
-  setupAmountInput(els.amount, () => errorsUI.clear('amount'));
+  setupAmountPad(els.amount, { form, onChange: () => errorsUI.clear('amount') });
   preventEnterSubmit(form);
   guardUnsavedChanges(ctx, form, isDirty);
 

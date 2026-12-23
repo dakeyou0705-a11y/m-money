@@ -1,12 +1,12 @@
 // =============================================================
-// sim-form.js : 貯金シミュレーションの「お試し入力」の登録・編集・削除【STEP 10-1】
+// sim-form.js : グラフ・分析の「これから」の「お試し入力」の登録・編集・削除【STEP 10-1】
 //
 // ・#/sim/new/shift    … お試しのバイト（例：4月は1回5時間のバイトを8回）
 // ・#/sim/new/income   … お試しの収入
 // ・#/sim/new/expense  … お試しの支出（例：3月に旅行で5万円）
 // ・#/sim/<ID>         … 登録したお試し入力の編集・削除
 //
-// お試し入力は、貯金シミュレーションの計算だけに使います。
+// お試し入力は、これからの貯金額の計算だけに使います。
 // カレンダー・家計簿・残高・シフトには入りません（保存しても、ほかの画面の数字は変わりません）。
 // =============================================================
 
@@ -26,7 +26,7 @@ import {
 } from '../simulation.js';
 import { confirmDialog, showToast } from '../ui.js';
 import { escapeHTML, formatAmountInput, formatDateTime, formatMonthLabel, formatYen, parseAmountInput, shiftMonth, toHalfWidthDigits, todayString } from '../utils.js';
-import { setupAmountPad } from './amount-pad.js';
+import { setupAmountPad, setupNumberPad, syncPad } from './amount-pad.js';
 import {
   amountCardHTML,
   createErrorHelpers,
@@ -39,7 +39,7 @@ import {
   setupAmountInput,
 } from './form-common.js';
 
-const BACK = '#/simulation';
+const BACK = '#/analysis/future';
 
 export async function renderSimForm(root, ctx) {
   const isNew = ctx.params[0] === 'new';
@@ -103,6 +103,7 @@ export async function renderSimForm(root, ctx) {
     if (!job) return;
     els.wage.value = formatAmountInput(String(job.hourlyWage || ''));
     els.transport.value = job.transport ? formatAmountInput(String(job.transport)) : '';
+    [els.wage, els.transport].forEach(syncPad);
   }
 
   function readInput() {
@@ -158,9 +159,11 @@ export async function renderSimForm(root, ctx) {
       ['jobId', 'hourlyWage', 'transport'].forEach((f) => errorsUI.clear(f));
       refresh();
     });
-    setupAmountInput(els.wage, changed('hourlyWage'));
+    setupAmountPad(els.wage, { form, onChange: changed('hourlyWage') });
     setupAmountInput(els.count, changed('count'));
-    setupAmountInput(els.transport, changed('transport'));
+    setupNumberPad(els.count, { form, kind: 'count' });
+    setupAmountPad(els.transport, { form, onChange: changed('transport') });
+    setupNumberPad(els.hours, { form, kind: 'decimal' });
     els.hours.addEventListener('input', changed('hours'));
     els.payTiming.addEventListener('change', refresh);
   } else pad = setupAmountPad(els.amount, { form, onChange: changed('amount') });
@@ -305,7 +308,7 @@ function template({ type, existing, jobs, thisMonth, last }) {
           ? 'バイト先を選ぶと、そのバイト先の締め日・給料日に合わせて受け取る月を計算します（月の中で均等に働くものとして分けます）。税金などを引く前の金額で、深夜・残業の手当は入りません。'
           : 'クレジットカードで払うものは、引き落としの月を選んでください。'
       }</p>
-      <p class="hint">お試し入力は、貯金シミュレーションだけで使います。カレンダー・家計簿・残高には入りません。</p>
+      <p class="hint">お試し入力は、これからの貯金額の計算だけで使います。カレンダー・家計簿・残高には入りません。</p>
 
       <div class="form-actions">
         <button type="submit" class="btn btn-primary">${isEdit ? '変更を保存' : '追加する'}</button>

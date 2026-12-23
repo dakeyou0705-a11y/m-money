@@ -5,7 +5,7 @@
 // 【STEP 9-1】「バックアップ」の入口と、最終バックアップ日時を追加しました。
 // 【STEP 9-2】「グラフ・分析」の入口を追加しました。
 // 【STEP 9-3】「アプリとして使う」の入口と、開き方・オフライン対応の状態を追加しました。
-// 【STEP 10-1】「貯金シミュレーション」の入口を追加しました。
+// 【STEP 11-3】「貯金シミュレーション」は、「グラフ・分析」の「これから」に入れました（入口は「グラフ・分析」の1つだけ）。
 // 【STEP 10-4】「メモ・やること」の入口を追加しました。
 // =============================================================
 
@@ -86,8 +86,7 @@ export async function renderMenu(root) {
       <div class="section-head"><h2>管理する</h2></div>
       <ul class="list card">
         ${link('#/budget', '🎯', 'red', '予算・貯金目標', budgetSub)}
-        ${link('#/simulation', '🔮', 'purple', '貯金シミュレーション', 'バイト・支出の予定から、これからの貯金額を表とグラフで')}
-        ${link('#/analysis', '📊', 'indigo', 'グラフ・分析', '収支・資産の推移・カテゴリー別・投資損益（月別・年別）')}
+        ${link('#/analysis', '📊', 'indigo', 'グラフ・分析', '収支・資産の推移・カテゴリー別・投資損益・これからの貯金額')}
         ${link('#/calendar', '📅', 'purple', 'カレンダー', `月・週・日の表示${openPlanCount ? `／未実績の予定 ${openPlanCount}件` : ''}`)}
         ${link('#/memos', '📝', 'yellow', 'メモ・やること', memos.length ? `まだのもの ${openMemoCount}件${memos.length > openMemoCount ? `・済み ${memos.length - openMemoCount}件` : ''}` : '日付が決まっていないこと・買いたいもの など')}
         ${link('#/recurrings', '🔁', 'cyan', '定期設定', recurringSub)}

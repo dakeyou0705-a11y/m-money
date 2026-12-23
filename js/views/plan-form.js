@@ -33,6 +33,7 @@ import {
   todayString,
 } from '../utils.js';
 import { planStatusBadge, signedAmount } from './components.js';
+import { setupAmountPad } from './amount-pad.js';
 import {
   accountOptionsHTML,
   amountCardHTML,
@@ -43,7 +44,6 @@ import {
   notFoundTemplate,
   preventEnterSubmit,
   setBusy,
-  setupAmountInput,
   takeCarried,
 } from './form-common.js';
 import { renderTransactionForm } from './transaction-form.js';
@@ -334,7 +334,7 @@ export async function renderPlanForm(root, ctx) {
     refreshMultiDay();
   });
   els.endDate.addEventListener('input', () => errorsUI.clear('endDate'));
-  setupAmountInput(els.amount, () => errorsUI.clear('amount'));
+  setupAmountPad(els.amount, { form, onChange: () => errorsUI.clear('amount') });
   preventEnterSubmit(form);
   guardUnsavedChanges(ctx, form, isDirty);
 

@@ -27,6 +27,7 @@ import { alertDialog, confirmDialog, showToast } from '../ui.js';
 import { escapeHTML, formatAmountInput, formatDateLabel, formatMonthLabel, formatShortDate, parseAmountInput, todayString } from '../utils.js';
 import { colorDotHTML } from './components.js';
 import { dayOptionsHTML } from './card-form.js';
+import { setupAmountPad } from './amount-pad.js';
 import {
   accountOptionsHTML,
   createErrorHelpers,
@@ -35,7 +36,6 @@ import {
   guardUnsavedChanges,
   preventEnterSubmit,
   setBusy,
-  setupAmountInput,
 } from './form-common.js';
 
 export async function renderJobForm(root, ctx) {
@@ -179,8 +179,8 @@ export async function renderJobForm(root, ctx) {
     els.addPattern.focus({ preventScroll: true });
   });
   els.patterns.addEventListener('input', () => errorsUI.clear('shiftPatterns'));
-  setupAmountInput(els.wage, () => errorsUI.clear('hourlyWage'));
-  setupAmountInput(els.transport, () => errorsUI.clear('transport'));
+  setupAmountPad(els.wage, { form, onChange: () => errorsUI.clear('hourlyWage') });
+  setupAmountPad(els.transport, { form, onChange: () => errorsUI.clear('transport') });
   preventEnterSubmit(form);
   guardUnsavedChanges(ctx, form, isDirty);
 

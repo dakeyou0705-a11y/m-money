@@ -163,6 +163,9 @@ export function accountOptionsHTML({ selectedId = '', noneOption = null, exclude
 
 /* ---------------- 入力の補助 ---------------- */
 
+/** テンキー（amount-pad.js）が、カンマまで入れ終わった金額を伝えるときの目印 */
+export const FORMATTED = 'formatted-amount';
+
 /** 金額の入力欄：入力中に「1,234」のようにカンマを自動で入れる */
 export function setupAmountInput(input, onChange = () => {}) {
   const format = () => {
@@ -186,7 +189,7 @@ export function setupAmountInput(input, onChange = () => {}) {
     onChange();
   };
   input.addEventListener('input', (event) => {
-    if (event.isComposing) return; // 日本語入力の変換中は触らない
+    if (event.isComposing || event.detail === FORMATTED) return; // 日本語入力の変換中・テンキーの入力は触らない
     format();
   });
   input.addEventListener('compositionend', format);

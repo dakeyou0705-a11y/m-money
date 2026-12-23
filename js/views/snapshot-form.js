@@ -21,6 +21,7 @@ import {
   parseQuantityInput,
   todayString,
 } from '../utils.js';
+import { setupAmountPad, setupNumberPad } from './amount-pad.js';
 import {
   amountCardHTML,
   createErrorHelpers,
@@ -29,7 +30,6 @@ import {
   guardUnsavedChanges,
   preventEnterSubmit,
   setBusy,
-  setupAmountInput,
 } from './form-common.js';
 
 export async function renderSnapshotForm(root, ctx) {
@@ -101,9 +101,12 @@ export async function renderSnapshotForm(root, ctx) {
     }
   }
 
-  setupAmountInput(els.amount, () => {
-    errorsUI.clear(isAccount ? 'balance' : 'valuation');
-    updateDiff();
+  setupAmountPad(els.amount, {
+    form,
+    onChange: () => {
+      errorsUI.clear(isAccount ? 'balance' : 'valuation');
+      updateDiff();
+    },
   });
 
   // 最初に入っている金額は、タップしたときに全体を選択して、そのまま打ち直せるようにする
@@ -124,11 +127,15 @@ export async function renderSnapshotForm(root, ctx) {
     selectAllOnFocus = false;
   });
   if (els.cost) {
-    setupAmountInput(els.cost, () => {
-      errorsUI.clear('cost');
-      updateDiff();
+    setupAmountPad(els.cost, {
+      form,
+      onChange: () => {
+        errorsUI.clear('cost');
+        updateDiff();
+      },
     });
   }
+  if (els.quantity) setupNumberPad(els.quantity, { form, kind: 'decimal' });
   els.quantity?.addEventListener('input', () => errorsUI.clear('quantity'));
   els.date.addEventListener('input', () => {
     errorsUI.clear('date');
