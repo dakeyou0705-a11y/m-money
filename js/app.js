@@ -16,11 +16,14 @@
 //   #/holding/<ID>            投資商品の画面（/edit 編集、/valuation 評価額を更新）
 //   #/calendar[/month|week|day[/2026-12-07]] カレンダー【STEP 3】
 //   #/plan/new[/2026-12-07]   予定の登録【STEP 3】
-//   #/plan/<ID>               予定の編集・削除（/complete 予定を実績にする）【STEP 3】
+//   #/plan/<ID>               予定の編集・削除（/complete 予定を実績にする【STEP 3】、/copy コピー・/send 送る【STEP 10-4】）
+//   #/memos                   日付なしのメモ・やることの一覧 ／ #/memo/new・#/memo/<ID> 追加・編集・削除【STEP 10-4】
 //   #/card/new                クレジットカードの登録
 //   #/card/<ID>[/2026-12]     カードの画面（/edit 編集、/pay/<2026-12> その締め分の引き落としを記録）
 //   #/shifts[/2026-12]        シフト・給料（月ごとのシフト一覧・給料の見込み・バイト先の一覧）
 //   #/shift/new[/2026-12-07]  シフトの登録 ／ #/shift/<ID> シフトの編集・削除
+//   #/shift/bulk[/2027-01[/<バイト先のID>]] シフトのまとめて登録【STEP 10-2】
+//   #/pay-year[/2027]         年間の給料の合計と上限【STEP 10-2】
 //   #/job/new                 バイト先の登録
 //   #/job/<ID>                バイト先の画面（/edit 編集、/pay/<2026-12> 実際の給料を入力）
 //   #/recurrings              定期設定の一覧【STEP 4】
@@ -38,6 +41,8 @@
 //   #/backup                  バックアップ・データ管理（保存・復元するファイルを選ぶ・CSV出力）【STEP 9-1】
 //   #/backup/restore          復元の確認（ファイルの中身を確認してから復元する）【STEP 9-1】
 //   #/analysis[/month|year/<2026-12|2026>] グラフ・分析【STEP 9-2】
+//   #/simulation              貯金シミュレーション（月末の貯金額の見込みを、表とグラフで表示）【STEP 10-1】
+//   #/sim/new/<shift|income|expense> お試し入力の追加 ／ #/sim/<ID> お試し入力の編集・削除【STEP 10-1】
 //   #/install                 アプリとして使う（ホーム画面への追加・オフライン・データの引っ越しの案内）【STEP 9-3】
 //
 // 【選んだ日付で記録する】ホーム・資産の小さいカレンダーや、カレンダーの画面で今日以外の日付を選んでいるとき、
@@ -73,10 +78,14 @@ import { renderHoldingForm } from './views/holding-form.js';
 import { renderSnapshotForm } from './views/snapshot-form.js';
 import { renderCalendar } from './views/calendar.js';
 import { renderPlanComplete, renderPlanForm } from './views/plan-form.js';
+import { renderPlanCopy, renderPlanSend } from './views/plan-copy.js';
+import { renderMemoForm, renderMemos } from './views/memos.js';
 import { renderCardForm } from './views/card-form.js';
 import { renderCardDetail, renderCardPayment } from './views/card-detail.js';
 import { renderJobForm } from './views/job-form.js';
 import { renderShiftForm } from './views/shift-form.js';
+import { renderShiftBulk } from './views/shift-bulk.js';
+import { renderPayYear } from './views/pay-year.js';
 import { renderJobDetail, renderJobPayment, renderShifts } from './views/shifts.js';
 import { renderRecurringDetail, renderRecurringList } from './views/recurring-list.js';
 import { renderRecurringForm } from './views/recurring-form.js';
@@ -92,6 +101,8 @@ import { renderGoalDetail, renderGoalForm } from './views/goal-form.js';
 import { renderBackup, renderRestoreConfirm } from './views/backup.js';
 import { renderAnalysis } from './views/analysis.js';
 import { renderInstallGuide } from './views/install-guide.js';
+import { renderSimulation } from './views/simulation.js';
+import { renderSimForm } from './views/sim-form.js';
 import { registerServiceWorker } from './pwa.js';
 
 /**
@@ -103,7 +114,7 @@ function resolveRoute(name, params) {
     case 'home':
       return { render: renderHome, tab: 'home' };
     case 'history':
-      return { render: renderHistory, tab: 'history' };
+      return { render: renderHistory, tab: 'calendar' }; // 履歴は、カレンダーの「一覧で見る」から開く画面【STEP 10-3】
     case 'assets':
       return { render: renderAssets, tab: 'assets' };
     case 'menu':
@@ -124,10 +135,16 @@ function resolveRoute(name, params) {
       if (params[1] === 'valuation') return { render: renderSnapshotForm, fullscreen: true };
       return { render: renderHoldingDetail, tab: 'assets' };
     case 'calendar':
-      return { render: renderCalendar, tab: 'history' };
+      return { render: renderCalendar, tab: 'calendar' };
     case 'plan':
       if (params[1] === 'complete') return { render: renderPlanComplete, fullscreen: true };
+      if (params[1] === 'copy') return { render: renderPlanCopy, fullscreen: true };
+      if (params[1] === 'send') return { render: renderPlanSend, fullscreen: true };
       return { render: renderPlanForm, fullscreen: true };
+    case 'memos':
+      return { render: renderMemos, tab: 'calendar' };
+    case 'memo':
+      return { render: renderMemoForm, fullscreen: true };
     case 'card':
       if (params[0] === 'new' || params[1] === 'edit') return { render: renderCardForm, fullscreen: true };
       if (params[1] === 'pay') return { render: renderCardPayment, fullscreen: true };
@@ -135,7 +152,10 @@ function resolveRoute(name, params) {
     case 'shifts':
       return { render: renderShifts, tab: 'menu' };
     case 'shift':
+      if (params[0] === 'bulk') return { render: renderShiftBulk, fullscreen: true };
       return { render: renderShiftForm, fullscreen: true };
+    case 'pay-year':
+      return { render: renderPayYear, tab: 'menu' };
     case 'job':
       if (params[0] === 'new' || params[1] === 'edit') return { render: renderJobForm, fullscreen: true };
       if (params[1] === 'pay') return { render: renderJobPayment, fullscreen: true };
@@ -170,6 +190,10 @@ function resolveRoute(name, params) {
       return { render: renderBackup, tab: 'menu' };
     case 'analysis':
       return { render: renderAnalysis, tab: 'menu' };
+    case 'simulation':
+      return { render: renderSimulation, tab: 'menu' };
+    case 'sim':
+      return { render: renderSimForm, fullscreen: true };
     case 'install':
       return { render: renderInstallGuide, tab: 'menu' };
     default:

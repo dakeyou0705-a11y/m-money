@@ -16,6 +16,7 @@
 //     ※ STEP 6 までに登録した予定には allDay がない → 終日として扱う
 //   endDate … 何日も続く予定の最終日（「その他」の予定だけ。1日だけの予定は null）【STEP 7】
 //   location … 場所（任意）【STEP 7】
+//   checklist … チェックリスト [{ id, text, done }]（なければ空か、項目なし。形は memos.js と同じ）【STEP 10-4】
 //   kind（種類）：
 //     expense 支出の予定 … categoryId, subcategoryId, paymentMethod, accountId, cardId(クレジットカードのとき)
 //     income  収入の予定 … categoryId, subcategoryId, paymentMethod, accountId
@@ -27,11 +28,12 @@
 
 import { STORES, getAll, getAllInRange, getOne, putOne, runTransaction } from './db.js';
 import { categoryLabel, findCategory } from './categories.js';
-import { accountName, findAccount, findHolding, holdingName } from './assets.js';
-import { cardName, findCard } from './cards.js';
+import { accountName, findAccount, findHolding, getAccounts, getHoldings, holdingName } from './assets.js';
+import { cardName, findCard, getCards } from './cards.js';
 import { findLabel } from './labels.js';
+import { checklistOf, cleanChecklist, uncheckedCopy } from './memos.js';
 import { buildTransactionRecord, friendlySaveError, paymentMethodsFor } from './transactions.js';
-import { addDays, createId, formatShortDate, isValidDateString, moneyError, throwIfErrors, todayString } from './utils.js';
+import { addDays, createId, formatDateLabel, formatShortDate, isValidDateString, moneyError, throwIfErrors, todayString } from './utils.js';
 
 /** 予定の種類 */
 export const PLAN_KINDS = [
@@ -134,6 +136,13 @@ export function validatePlan(input) {
   if (input.labelId) {
     if (findLabel(input.labelId)) value.labelId = input.labelId;
     else errors.labelId = '選んだラベルが見つかりません。削除された可能性があります。';
+  }
+
+  // チェックリスト（指定がないとき … 文章入力・定期設定など … は、項目を付けない・登録済みのものを変えない）【STEP 10-4】
+  if (input.checklist !== undefined) {
+    const checklist = cleanChecklist(input.checklist);
+    value.checklist = checklist.value;
+    if (checklist.error) errors.checklist = checklist.error;
   }
 
   // 何日も続く予定（「その他」の予定だけ）。最終日が開始日と同じなら1日だけの予定
@@ -286,6 +295,125 @@ export function deletePlan(id) {
       };
     };
   });
+}
+
+/* ---------------- 予定のコピー【STEP 10-4】 ---------------- */
+
+export const MAX_COPY_DATES = 100; // 一度にコピーできる日数
+
+/** その日から始まる、同じ種類・同じ名前の予定があるか */
+export const hasSamePlan = (source, date, plans) => plans.some((p) => p.date === date && p.kind === source.kind && p.title === source.title);
+
+/**
+ * 予定を、選んだ日にコピーする
+ * ・コピーは「未実績」で始まり、定期設定とも、元の予定の実績ともつながらない。チェックリストのチェックは外す。
+ * ・何日も続く予定は、同じ日数の予定にする。
+ * ・同じ種類・同じ名前の予定がすでにある日は作らない（二重登録の防止）。
+ *   allowSame に入っている日は、画面で確認ずみなので作る。
+ * ・確認と保存を1つの処理で行い、途中で失敗したら1件も作らない。
+ * 戻り値：{ saved: [作った予定], skipped: [作らなかった日付] }
+ */
+export async function copyPlan(id, dates, { allowSame = [] } = {}) {
+  const list = [...new Set(dates)].sort();
+  const errors = {};
+  if (!list.length) errors.dates = 'コピーする日を選んでください。';
+  else if (list.length > MAX_COPY_DATES) errors.dates = `一度にコピーできるのは${MAX_COPY_DATES}日までです。`;
+  else if (list.some((d) => !isValidDateString(d))) errors.dates = '日付が正しくありません。選び直してください。';
+  throwIfErrors(errors);
+
+  const now = new Date().toISOString();
+  const allowed = new Set(allowSame);
+  const saved = [];
+  const skipped = [];
+  let failure = null;
+  try {
+    await runTransaction([STORES.plans], 'readwrite', (tx) => {
+      const store = tx.objectStore(STORES.plans);
+      const request = store.getAll();
+      request.onsuccess = () => {
+        const source = request.result.find((p) => p.id === id);
+        if (!source) {
+          failure = new Error('元の予定が見つかりません。削除された可能性があります。');
+          tx.abort();
+          return;
+        }
+        // 定期設定・実績とのつながりは引き継がない
+        const { recurringDate, noAutoComplete, ...content } = source;
+        const span = daysBetween(source.date, planEndDate(source));
+        for (const date of list) {
+          if (!allowed.has(date) && hasSamePlan(source, date, request.result)) {
+            skipped.push(date);
+            continue;
+          }
+          const record = {
+            ...content,
+            id: createId(),
+            date,
+            endDate: span > 0 ? addDays(date, span) : null,
+            checklist: uncheckedCopy(source),
+            recurringId: null,
+            status: 'planned',
+            transactionId: null,
+            doneAt: null,
+            createdAt: now,
+            updatedAt: now,
+          };
+          store.put(record);
+          saved.push(record);
+        }
+      };
+    });
+  } catch (error) {
+    throw failure || error;
+  }
+  return { saved, skipped };
+}
+
+/* ---------------- 予定を文章にする（1件ずつ送る）【STEP 10-4】 ---------------- */
+
+/**
+ * 送る文章に入れる予定名
+ * 名前を付けずに登録した予定には、カテゴリー・口座・投資商品の名前が自動で付いているので、
+ * そのときは「支出の予定」のような言い方に変える。
+ */
+function shareTitle(plan) {
+  const isAuto = plan.kind !== 'event' && plan.transferKind !== 'card_payment' && plan.title === defaultTitle(plan);
+  return isAuto ? `${planKindInfo(plan.kind).label}の予定` : plan.title;
+}
+
+/**
+ * 予定を、送るための文章にする { base, memo, checklist }
+ * 金額・口座・カード・カテゴリー・支払方法・ラベルは入れない。メモとチェックリストは、画面で選んだときだけ付け足す。
+ */
+export function planShareParts(plan, today = todayString()) {
+  const end = planEndDate(plan);
+  const withYear = plan.date.slice(0, 4) !== today.slice(0, 4) || end.slice(0, 4) !== plan.date.slice(0, 4);
+  const allDay = isAllDay(plan);
+  const endTime = !allDay && isValidTime(plan.endTime) ? plan.endTime : '';
+  const start = `${formatDateLabel(plan.date, { withYear })}${allDay ? '' : ` ${plan.startTime}`}`;
+  let when = start;
+  if (end !== plan.date) when = `${start}〜${formatDateLabel(end, { withYear })}${endTime ? ` ${endTime}` : ''}`;
+  else if (!allDay) when = `${start}〜${endTime}`;
+  const items = checklistOf(plan);
+  return {
+    base: [`📅 ${shareTitle(plan)}`, when, plan.location ? `📍 ${plan.location}` : ''].filter(Boolean).join('\n'),
+    memo: plan.memo || '',
+    checklist: items.map((item) => `${item.done ? '☑' : '□'} ${item.text}`).join('\n'),
+  };
+}
+
+/** 送る文章に、金額や口座などの名前のような文字が入っていないか。戻り値：見つかったもの（なければ空） */
+export function findPrivateWords(text) {
+  const found = [];
+  const amounts = text.match(/[¥￥]\s*[0-9０-９][0-9０-９,，]*|[0-9０-９][0-9０-９,，.．]*\s*(?:円|万円|万|千円)/g) || [];
+  found.push(...amounts);
+  const names = [
+    ...getAccounts().flatMap((a) => [accountName(a), a.name, a.institution, a.branch]),
+    ...getCards().map(cardName),
+    ...getHoldings().map(holdingName),
+  ];
+  for (const name of names) if (name && name.length >= 2 && text.includes(name)) found.push(name);
+  return [...new Set(found)];
 }
 
 /** 定期設定に「この発生日の予定は削除した（作り直さない）」と記録する */

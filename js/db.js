@@ -7,7 +7,7 @@
 // =============================================================
 
 const DB_NAME = 'my-money';
-export const DB_VERSION = 8; // データの構造を変えるときに 1 ずつ増やす（STEP 2 で 2、STEP 3 で 3、カード・バイト機能で 4、STEP 4 で 5、STEP 5 で 6、STEP 7 で 7、STEP 8 で 8 に変更）
+export const DB_VERSION = 10; // データの構造を変えるときに 1 ずつ増やす（STEP 2 で 2、STEP 3 で 3、カード・バイト機能で 4、STEP 4 で 5、STEP 5 で 6、STEP 7 で 7、STEP 8 で 8、STEP 10-1 で 9、STEP 10-4 で 10 に変更）
 
 /** データの種類ごとの保存場所（表計算ソフトの「シート」のようなもの） */
 export const STORES = Object.freeze({
@@ -26,6 +26,8 @@ export const STORES = Object.freeze({
   planLabels: 'planLabels', // 予定のラベル（「学校」「バイト」など、予定を色分けするための名前と色）【STEP 7】
   budgets: 'budgets', // 予算（月間予算・カテゴリー別予算。「何月から」いくらかを保存する）【STEP 8】
   savingsGoals: 'savingsGoals', // 貯金目標（目標金額・期限・貯金として数える口座。お金は動かさない）【STEP 8】
+  simItems: 'simItems', // 貯金シミュレーションの「お試し入力」（カレンダー・家計簿・残高には関係しない）【STEP 10-1】
+  memos: 'memos', // 日付なしのメモ・やること（家計簿・残高・予定には関係しない）【STEP 10-4】
 });
 
 let dbPromise = null;
@@ -127,8 +129,16 @@ function upgradeDatabase(db, oldVersion, upgradeTx) {
     db.createObjectStore(STORES.budgets, { keyPath: 'id' });
     db.createObjectStore(STORES.savingsGoals, { keyPath: 'id' });
   }
+  if (oldVersion < 9) {
+    // 【STEP 10-1】貯金シミュレーションの「お試し入力」の保存場所を追加（既存のデータには触らない）
+    db.createObjectStore(STORES.simItems, { keyPath: 'id' });
+  }
+  if (oldVersion < 10) {
+    // 【STEP 10-4】日付なしのメモ・やることの保存場所を追加（既存のデータには触らない。予定のチェックリストは、予定に項目を足すだけ）
+    db.createObjectStore(STORES.memos, { keyPath: 'id' });
+  }
   // 今後のSTEPで構造を追加するときは、ここに
-  // 「if (oldVersion < 9) { ... }」の形で追記していく（既存データは消さない）
+  // 「if (oldVersion < 11) { ... }」の形で追記していく（既存データは消さない）
 }
 
 /**

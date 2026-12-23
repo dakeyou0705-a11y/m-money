@@ -5,12 +5,15 @@
 // 【STEP 9-1】「バックアップ」の入口と、最終バックアップ日時を追加しました。
 // 【STEP 9-2】「グラフ・分析」の入口を追加しました。
 // 【STEP 9-3】「アプリとして使う」の入口と、開き方・オフライン対応の状態を追加しました。
+// 【STEP 10-1】「貯金シミュレーション」の入口を追加しました。
+// 【STEP 10-4】「メモ・やること」の入口を追加しました。
 // =============================================================
 
 import { getAccounts, getHoldings } from '../assets.js';
 import { categoriesOfType } from '../categories.js';
 import { DICT_KINDS, getDictionary } from '../dictionary.js';
 import { listAllPlans } from '../plans.js';
+import { listMemos } from '../memos.js';
 import { getCards } from '../cards.js';
 import { getJobs, listAllShifts } from '../jobs.js';
 import { getRecurrings } from '../recurrings.js';
@@ -24,7 +27,8 @@ import { currentMonthKey, escapeHTML, formatDateTime } from '../utils.js';
 import { iconBadge } from './components.js';
 
 export async function renderMenu(root) {
-  const [transactions, plans, shifts] = await Promise.all([listAllTransactions(), listAllPlans(), listAllShifts()]);
+  const [transactions, plans, shifts, memos] = await Promise.all([listAllTransactions(), listAllPlans(), listAllShifts(), listMemos()]);
+  const openMemoCount = memos.filter((m) => !m.done).length; // まだ済んでいないメモ・やること【STEP 10-4】
   // まだ実績にしていない予定（「その他」の予定は実績にしないので数えない）
   const openPlanCount = plans.filter((p) => p.status !== 'done' && p.kind !== 'event').length;
   const storage = await storageInfo();
@@ -82,8 +86,10 @@ export async function renderMenu(root) {
       <div class="section-head"><h2>管理する</h2></div>
       <ul class="list card">
         ${link('#/budget', '🎯', 'red', '予算・貯金目標', budgetSub)}
+        ${link('#/simulation', '🔮', 'purple', '貯金シミュレーション', 'バイト・支出の予定から、これからの貯金額を表とグラフで')}
         ${link('#/analysis', '📊', 'indigo', 'グラフ・分析', '収支・資産の推移・カテゴリー別・投資損益（月別・年別）')}
         ${link('#/calendar', '📅', 'purple', 'カレンダー', `月・週・日の表示${openPlanCount ? `／未実績の予定 ${openPlanCount}件` : ''}`)}
+        ${link('#/memos', '📝', 'yellow', 'メモ・やること', memos.length ? `まだのもの ${openMemoCount}件${memos.length > openMemoCount ? `・済み ${memos.length - openMemoCount}件` : ''}` : '日付が決まっていないこと・買いたいもの など')}
         ${link('#/recurrings', '🔁', 'cyan', '定期設定', recurringSub)}
         ${link('#/labels', '🏷️', 'green', '予定のラベル', getLabels().length ? `${getLabels().map((l) => l.name).join('・')}` : '予定を色分けする名前と色（学校・バイトなど）')}
         ${link('#/dictionary', '📖', 'brown', '分類辞書', dictionarySub)}
@@ -107,6 +113,7 @@ export async function renderMenu(root) {
         <div class="info-row"><span>最終バックアップ（すべてのデータ）</span><span>${escapeHTML(lastBackup ? formatDateTime(lastBackup) : 'まだありません')}</span></div>
         <div class="info-row"><span>取引</span><span>${transactions.length}件</span></div>
         <div class="info-row"><span>予定</span><span>${plans.length}件</span></div>
+        <div class="info-row"><span>メモ・やること</span><span>${memos.length}件</span></div>
         <div class="info-row"><span>定期設定</span><span>${recurringList.length}件</span></div>
         <div class="info-row"><span>予算の設定・貯金目標</span><span>${getBudgetRecords().length}件・${goalCount}件</span></div>
         <div class="info-row"><span>分類辞書・カテゴリー</span><span>${dictionary.length}件・${categoryCount}件</span></div>

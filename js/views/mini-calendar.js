@@ -4,8 +4,8 @@
 // ・‹ › で月を切り替えられます。予定がある日には、ラベルの色の点が付きます。
 //   （シフトは水色、カードの引き落とし・給料日はオレンジの点）
 // ・日付を押すと、その日の予定・記録がすぐ下に出ます。
-// ・選んでいる日付をもう一度押すと、その日付を入れた「予定を追加」画面が開きます。
-//   バイト先を登録しているときは、「予定を追加」と「シフトを追加」を選べます。
+// ・選んでいる日付をもう一度押すと、「支出・収入・予定・シフト」から選んで、その日付で追加できます【STEP 10-3】。
+//   （シフトは、バイト先を登録しているときだけ）
 // ・下の一覧の予定を押すと、その予定の編集画面が開きます。
 // ・「カレンダーを開く」で、いつもの大きいカレンダー画面へ移ります。
 //
@@ -20,6 +20,7 @@ import { getActiveJobs } from '../jobs.js';
 import { chooseDialog } from '../ui.js';
 import { ICONS, planColor, planRow, transactionRow } from './components.js';
 import { statementRow } from './card-detail.js';
+import { carryOver } from './form-common.js';
 import { payrollRow, shiftRow } from './shifts.js';
 
 const DOT_COUNT = 3; // 1日に表示する点の数
@@ -28,28 +29,36 @@ const TX_COUNT = 3; // 下の一覧に表示する記録の数
 /** シフトも追加できるか（使っているバイト先が1つ以上あるか） */
 export const canAddShift = () => getActiveJobs().length > 0;
 
+/** 日付から追加できるもの（「支出・収入・予定・シフト」） */
+export const addKindsText = () => `支出・収入・予定${canAddShift() ? '・シフト' : ''}`;
+
 /** 「選択中。もう一度押すと…」の読み上げ用の説明 */
-export const reTapLabel = () => `選択中。もう一度押すと${canAddShift() ? '予定かシフトを追加' : '予定を追加'}`;
+export const reTapLabel = () => `選択中。もう一度押すと${addKindsText()}を選んで追加`;
 
 /**
  * 選んでいる日付をもう一度押したとき（大きいカレンダーと共通）
- *   バイト先がある → 「予定を追加」「シフトを追加」を選ぶ ／ ない → すぐ「予定を追加」
+ *   「支出・収入・予定・シフト」から選ぶ（シフトは、バイト先があるときだけ）【STEP 10-3】
  */
 export async function addOnDate(date) {
-  if (!canAddShift()) {
-    location.hash = `#/plan/new/${date}`;
-    return;
-  }
   const choice = await chooseDialog({
     title: formatDateLabel(date),
     message: '何を追加しますか？',
     options: [
+      { value: 'expense', label: '💸 支出を記録' },
+      { value: 'income', label: '💰 収入を記録' },
       { value: 'plan', label: '📅 予定を追加' },
-      { value: 'shift', label: '🕘 シフトを追加' },
+      ...(canAddShift() ? [{ value: 'shift', label: '🕘 シフトを追加' }] : []),
     ],
   });
-  if (choice === 'plan') location.hash = `#/plan/new/${date}`;
-  else if (choice === 'shift') location.hash = `#/shift/new/${date}`;
+  if (choice) openAddForm(choice, date);
+}
+
+/** その日付を入れた状態で、入力画面を開く（kind：'expense' ／ 'income' ／ 'plan' ／ 'shift'） */
+export function openAddForm(kind, date) {
+  if (kind === 'expense' || kind === 'income') {
+    carryOver({ date });
+    location.hash = `#/add/${kind}`;
+  } else location.hash = `#/${kind}/new/${date}`;
 }
 
 /**

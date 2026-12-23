@@ -4,15 +4,23 @@
 // ・月表示（最初の表示）／週表示／日表示 を切り替えられます（週は日曜日はじまり）。
 // ・家計簿の記録（実績）は自動でカレンダーに表示されます。
 //     収入 … 緑　／　支出 … 赤　／　振替・投資 … 青い点　／　予定（まだ実績にしていないもの）… 紫の点
-//     シフト … 水色の点　／　カードの引き落とし予定・給料日（まだ記録していないもの）… オレンジの点
+//     シフト … 働く時間（「9-14」など）をバイト先の色で【STEP 10-3】
+//     カードの引き落とし予定・給料日（まだ記録していないもの）… オレンジの点
 // ・日付をタップすると、その日の収入・支出・収支、予定、記録の一覧が表示されます。
 // ・予定は残高・収支には含めません（「実績にする」と記録になり、そこで反映されます）。
 //
 // 【STEP 7】
 // ・月表示のマスには、予定の名前をラベルの色で2件まで表示し、3件目からは「+2」のようにまとめます。
 // ・選んでいる日付をもう一度押す（パソコンはダブルクリックでも同じ）と…
-//     予定の名前の上 → その予定の編集画面 ／ それ以外の場所 → その日付を入れた「予定を追加」画面
-//   バイト先を登録しているときは、「予定を追加」と「シフトを追加」を選べます。
+//     予定の名前・シフトの時間の上 → その予定・シフトの編集画面
+//     それ以外の場所 → 「支出・収入・予定・シフト」から選んで、その日付で追加【STEP 10-3】
+//
+// 【STEP 10-3】
+// ・下のタブから直接開けるようにしました（履歴の一覧は「一覧で見る」から）。
+// ・予定・シフト・収入と支出・振替と投資・引き落としと給料日を、表示するか選べます（端末に覚えておく）。
+//   隠すのは見た目だけで、収入・支出・収支の合計は変わりません。
+//
+// 【STEP 10-4】日付なしの「メモ・やること」を、上の「📝 メモ」から開けます（数字は、まだのものの件数）。
 //
 // 表示の切り替え（月の移動・日付の選択など）では、画面を作り直さず、
 // URL だけを書き換えます。入力画面から戻ったときに、同じ表示に戻るようにするためです。
@@ -33,9 +41,12 @@ import {
   weekDates,
   weekdayOf,
 } from '../calendar.js';
-import { listAllTransactions } from '../transactions.js';
+import { isTransferLike, listAllTransactions } from '../transactions.js';
+import { showToast } from '../ui.js';
 import { listAllPlans } from '../plans.js';
-import { listAllShifts } from '../jobs.js';
+import { getMeta, setMeta } from '../db.js';
+import { findJob, jobName, listAllShifts } from '../jobs.js';
+import { listMemos } from '../memos.js';
 import {
   currentMonthKey,
   escapeHTML,
@@ -51,14 +62,23 @@ import {
 import { ICONS, planColor, planList, transactionList } from './components.js';
 import { statementRow } from './card-detail.js';
 import { payrollRow, shiftRow } from './shifts.js';
-import { carryOver } from './form-common.js';
-import { addOnDate, canAddShift, reTapLabel } from './mini-calendar.js';
+import { addKindsText, addOnDate, canAddShift, openAddForm, reTapLabel } from './mini-calendar.js';
 
 const MODES = [
   { id: 'month', label: '月', unit: '月' },
   { id: 'week', label: '週', unit: '週' },
   { id: 'day', label: '日', unit: '日' },
 ];
+
+/** 表示するか選べるもの（mark：色の説明を兼ねた印）【STEP 10-3】 */
+const FILTERS = [
+  { id: 'plans', label: '予定', mark: '<i class="legend-chip"></i>' },
+  { id: 'shifts', label: 'シフト', mark: '<i class="legend-chip is-shift"></i>' },
+  { id: 'cash', label: '収入・支出', mark: '<i class="legend-mark is-income">+</i><i class="legend-mark is-expense">-</i>' },
+  { id: 'transfer', label: '振替・投資', mark: '<i class="cal-dot is-transfer"></i>' },
+  { id: 'upcoming', label: '引き落とし・給料日', mark: '<i class="cal-dot is-due"></i>' },
+];
+const HIDDEN_KEY = 'calendarHidden'; // 隠しているものの id の一覧（meta に保存）
 
 export async function renderCalendar(root, ctx) {
   const today = todayString();
@@ -73,15 +93,45 @@ export async function renderCalendar(root, ctx) {
   else if (isValidMonthKey(dateParam) && dateParam !== currentMonthKey()) state.date = `${dateParam}-01`;
 
   // ---------- データの読み込み（記録と予定を日付ごとにまとめる） ----------
-  const [transactions, plans, shifts] = await Promise.all([listAllTransactions(), listAllPlans(), listAllShifts()]);
+  const [transactions, plans, shifts, savedHidden, memos] = await Promise.all([
+    listAllTransactions(),
+    listAllPlans(),
+    listAllShifts(),
+    getMeta(HIDDEN_KEY),
+    listMemos(),
+  ]);
+  const openMemos = memos.filter((m) => !m.done).length; // まだ済んでいないメモ・やること【STEP 10-4】
   const upcoming = buildUpcoming(transactions, shifts, today); // 引き落とし予定・給料日（まだ記録していないもの）
   const days = buildDayMap(transactions, plans, { shifts, ...upcoming });
-  const dayOf = (date) => days.get(date) || emptyDay(date);
+  const hidden = new Set((Array.isArray(savedHidden) ? savedHidden : []).filter((id) => FILTERS.some((f) => f.id === id)));
+  const shown = (id) => !hidden.has(id);
+
+  /** その日の内容（隠しているものを除く。収入・支出・収支の合計は、隠しても変わらない） */
+  function dayOf(date) {
+    const day = days.get(date) || emptyDay(date);
+    if (!hidden.size) return day;
+    const view = {
+      ...day,
+      plans: shown('plans') ? day.plans : [],
+      openPlans: shown('plans') ? day.openPlans : [],
+      shifts: shown('shifts') ? day.shifts : [],
+      dues: shown('upcoming') ? day.dues : [],
+      paydays: shown('upcoming') ? day.paydays : [],
+      transactions: day.transactions.filter((t) => shown(isTransferLike(t) ? 'transfer' : 'cash')),
+      hasTransfer: shown('transfer') && day.hasTransfer,
+      hasInvest: shown('transfer') && day.hasInvest,
+    };
+    view.someHidden = isEmptyDay(view) && !isEmptyDay(day); // 隠しているものだけがある日
+    return view;
+  }
 
   root.innerHTML = `
     <header class="large-header with-action">
       <h1>カレンダー</h1>
-      <a class="header-action" data-role="list-link" href="#/history">一覧で見る</a>
+      <div class="header-actions">
+        <a class="header-action" href="#/memos" aria-label="メモ・やること${openMemos ? `（まだのもの${openMemos}件）` : ''}">📝 メモ${openMemos ? ` ${openMemos}` : ''}</a>
+        <a class="header-action" data-role="list-link" href="#/history">一覧で見る</a>
+      </div>
     </header>
 
     <div class="segmented" data-role="mode" aria-label="表示の切り替え">
@@ -110,7 +160,7 @@ export async function renderCalendar(root, ctx) {
   };
 
   /** 表示を今の state に合わせて作り直す */
-  function update({ focusDate = false } = {}) {
+  function update({ focusDate = false, focusFilter = '' } = {}) {
     // URL を書き換える（「戻る」の履歴は増やさない）。別の画面へ移動中なら書き換えない
     if (location.hash.startsWith('#/calendar')) {
       history.replaceState(history.state, '', `#/calendar/${state.mode}/${state.date}`);
@@ -139,10 +189,11 @@ export async function renderCalendar(root, ctx) {
       els.body.innerHTML = weekHTML(dates);
     } else {
       els.label.textContent = formatDateLabel(state.date, { withYear: state.date.slice(0, 4) !== today.slice(0, 4) });
-      els.body.innerHTML = dayDetailHTML(dayOf(state.date), { withHeading: false });
+      els.body.innerHTML = filterHTML() + dayDetailHTML(dayOf(state.date), { withHeading: false });
     }
 
     if (focusDate) els.body.querySelector(`.cal-cell[data-date="${state.date}"]`)?.focus({ preventScroll: true });
+    if (focusFilter) els.body.querySelector(`[data-filter="${focusFilter}"]`)?.focus({ preventScroll: true });
   }
 
   // ---------- 月表示 ----------
@@ -165,17 +216,34 @@ export async function renderCalendar(root, ctx) {
             .join('')}
         </div>
       </div>
-      ${legendHTML()}
-      <p class="list-caption cal-tip">選んでいる日付をもう一度押すと${canAddShift() ? '「予定」か「シフト」を選んで追加' : '「予定を追加」'}、予定の名前を押すとその予定の編集画面が開きます（パソコンはダブルクリックでも同じです）。</p>
+      ${filterHTML()}
+      <p class="list-caption cal-tip">選んでいる日付をもう一度押すと、${addKindsText()}を選んで追加できます。予定の名前${canAddShift() ? 'やシフトの時間' : ''}を押すと編集画面が開きます（パソコンはダブルクリックでも同じです）。</p>
+      ${canAddShift() ? `<p class="cal-bulk"><a href="#/shift/bulk/${monthKey}">🕘 シフトをまとめて登録</a></p>` : ''}
       ${summaryStripHTML(total, `${formatMonthLabel(monthKey)}の合計`)}
       ${totalsCaptionHTML(total, openPlans)}
       ${dayDetailHTML(dayOf(state.date), { withHeading: true })}`;
   }
 
+  /** 色の説明を兼ねた、表示するものの選択【STEP 10-3】 */
+  function filterHTML() {
+    return `
+      <div class="cal-filter" role="group" aria-label="カレンダーに表示するもの">
+        ${FILTERS.map(
+          (f) => `<button type="button" class="cal-filter-btn" data-filter="${f.id}" aria-pressed="${shown(f.id)}"><span class="cal-filter-mark" aria-hidden="true">${f.mark}</span><span>${f.label}</span></button>`,
+        ).join('')}
+      </div>
+      <p class="cal-filter-note">${
+        hidden.size
+          ? '<strong>一部を隠しています</strong>（合計は変わりません） <button type="button" class="text-btn" data-action="show-all">すべて表示</button>'
+          : '押すと、表示する・しないを切り替えられます。'
+      }</p>`;
+  }
+
   /** 月表示の1マス */
   function cellHTML(date, monthKey) {
     const day = dayOf(date);
-    const inflow = day.income + day.refund; // 返金・立替金回収も「入ってきたお金」として緑で表示
+    const inflow = shown('cash') ? day.income + day.refund : 0; // 返金・立替金回収も「入ってきたお金」として緑で表示
+    const expense = shown('cash') ? day.expense : 0;
     const hasTransfer = day.hasTransfer || day.hasInvest;
     const openCount = day.openPlans.length; // まだ実績にしていない予定と「その他」の予定（実績にした予定は記録の金額で表示）
     const shiftCount = day.shifts.length;
@@ -190,10 +258,10 @@ export async function renderCalendar(root, ctx) {
     const label = [formatDateLabel(date)];
     if (date === today) label.unshift('今日');
     if (inflow) label.push(`収入 ${formatYen(inflow)}`);
-    if (day.expense) label.push(`支出 ${formatYen(day.expense)}`);
+    if (expense) label.push(`支出 ${formatYen(expense)}`);
     if (hasTransfer) label.push('振替・投資あり');
     if (openCount) label.push(`予定 ${openCount}件（${day.openPlans.slice(0, 3).map((p) => p.title).join('・')}${openCount > 3 ? 'など' : ''}）`);
-    if (shiftCount) label.push(`シフト ${shiftCount}件`);
+    if (shiftCount) label.push(`シフト ${shiftCount}件（${day.shifts.map((s) => `${jobName(findJob(s.jobId))} ${s.start}から${s.end}`).join('・')}）`);
     if (day.dues.length) label.push('カードの引き落とし予定');
     if (day.paydays.length) label.push('給料日');
     if (date === state.date) label.push(reTapLabel());
@@ -201,14 +269,12 @@ export async function renderCalendar(root, ctx) {
     return `
       <button type="button" class="${classes.join(' ')}" data-date="${date}" aria-pressed="${date === state.date}" aria-label="${escapeHTML(label.join('、'))}">
         <span class="cal-day">${Number(date.slice(8))}</span>
-        ${chipsHTML(day.openPlans, date)}
+        ${chipsHTML(day.openPlans, date, day.shifts)}
         ${inflow ? `<span class="cal-amt is-income">+${compactAmount(inflow)}</span>` : ''}
-        ${day.expense ? `<span class="cal-amt is-expense">-${compactAmount(day.expense)}</span>` : ''}
+        ${expense ? `<span class="cal-amt is-expense">-${compactAmount(expense)}</span>` : ''}
         ${
-          hasTransfer || shiftCount || dueCount
-            ? `<span class="cal-dots">${hasTransfer ? '<i class="cal-dot is-transfer"></i>' : ''}${
-                shiftCount ? '<i class="cal-dot is-shift"></i>' : ''
-              }${dueCount ? '<i class="cal-dot is-due"></i>' : ''}</span>`
+          hasTransfer || dueCount
+            ? `<span class="cal-dots">${hasTransfer ? '<i class="cal-dot is-transfer"></i>' : ''}${dueCount ? '<i class="cal-dot is-due"></i>' : ''}</span>`
             : ''
         }
       </button>`;
@@ -220,13 +286,15 @@ export async function renderCalendar(root, ctx) {
     const total = summarizeRange(transactions, dates[0], dates[6]);
     const openPlans = plans.filter((p) => p.date >= dates[0] && p.date <= dates[6] && p.status !== 'done');
     return `
+      ${filterHTML()}
       ${summaryStripHTML(total, 'この週の合計')}
       ${totalsCaptionHTML(total, openPlans)}
       ${dates.map((date) => weekDayHTML(dayOf(date))).join('')}`;
   }
 
   function weekDayHTML(day) {
-    const inflow = day.income + day.refund;
+    const inflow = shown('cash') ? day.income + day.refund : 0;
+    const expense = shown('cash') ? day.expense : 0;
     const isEmpty = isEmptyDay(day);
     return `
       <section class="week-day ${day.date === today ? 'is-today' : ''}">
@@ -235,7 +303,7 @@ export async function renderCalendar(root, ctx) {
           <span class="week-day-label">${escapeHTML(formatDayHeading(day.date))}</span>
           <span class="week-day-amounts">
             ${inflow ? `<span class="is-income">${formatYen(inflow, { sign: true })}</span>` : ''}
-            ${day.expense ? `<span class="is-expense">${formatYen(-day.expense)}</span>` : ''}
+            ${expense ? `<span class="is-expense">${formatYen(-expense)}</span>` : ''}
           </span>
           <span class="row-chevron" aria-hidden="true">›</span>
         </button>
@@ -243,7 +311,7 @@ export async function renderCalendar(root, ctx) {
         ${day.plans.length ? planList(day.plans, { today }) : ''}
         ${day.shifts.length ? shiftListHTML(day) : ''}
         ${day.transactions.length ? transactionList(day.transactions) : ''}
-        ${isEmpty ? '<p class="week-empty">記録・予定はありません</p>' : ''}
+        ${isEmpty ? `<p class="week-empty">${day.someHidden ? HIDDEN_TEXT : '記録・予定はありません'}</p>` : ''}
       </section>`;
   }
 
@@ -287,11 +355,9 @@ export async function renderCalendar(root, ctx) {
         ${cashflow.length ? `<h3 class="group-heading">収入・支出（${cashflow.length}件）</h3>${transactionList(cashflow)}` : ''}
         ${transfers.length ? `<h3 class="group-heading">振替　${formatYen(sumOf(transfers))}</h3>${transactionList(transfers)}` : ''}
         ${invests.length ? `<h3 class="group-heading">投資　${investText}</h3>${transactionList(invests)}` : ''}
-        ${isEmpty ? '<p class="empty-day card">この日の記録・予定はありません</p>' : ''}
-        <div class="button-row">
-          <button type="button" class="btn btn-secondary btn-small" data-action="add-record" data-date="${day.date}">＋ 記録を追加</button>
-          <a class="btn btn-secondary btn-small" href="#/plan/new/${day.date}">＋ 予定を追加</a>
-          <a class="btn btn-secondary btn-small" href="#/shift/new/${day.date}">＋ シフトを追加</a>
+        ${isEmpty ? `<p class="empty-day card">${day.someHidden ? HIDDEN_TEXT : 'この日の記録・予定はありません'}</p>` : ''}
+        <div class="button-row cal-add" role="group" aria-label="この日に追加">
+          ${ADD_BUTTONS.map((b) => `<button type="button" class="btn btn-secondary btn-small" data-add="${b.kind}" data-date="${day.date}">＋ ${b.label}</button>`).join('')}
         </div>
       </section>`;
   }
@@ -332,10 +398,10 @@ export async function renderCalendar(root, ctx) {
         return;
       }
       // 選んでいる日付をもう一度押した（ダブルクリック・2回目のタップ）【STEP 7】
-      //   予定の名前の上 → その予定の編集画面 ／ それ以外 → その日付を入れた「予定を追加」画面
-      //   （バイト先があるときは「予定を追加」「シフトを追加」を選ぶ）
-      const chip = event.target.closest('[data-plan-id]');
-      if (chip) location.hash = `#/plan/${encodeURIComponent(chip.dataset.planId)}`;
+      //   予定の名前・シフトの時間の上 → その編集画面 ／ それ以外 → 何を追加するか選ぶ【STEP 10-3】
+      const chip = event.target.closest('[data-plan-id], [data-shift-id]');
+      if (chip?.dataset.planId) location.hash = `#/plan/${encodeURIComponent(chip.dataset.planId)}`;
+      else if (chip) location.hash = `#/shift/${encodeURIComponent(chip.dataset.shiftId)}`;
       else addOnDate(cell.dataset.date);
       return;
     }
@@ -348,37 +414,77 @@ export async function renderCalendar(root, ctx) {
       window.scrollTo(0, 0);
       return;
     }
-    // 「＋ 記録を追加」→ その日付を入れた状態で入力画面を開く
-    const add = event.target.closest('[data-action="add-record"]');
+    // 「＋ 支出」など → その日付を入れた状態で入力画面を開く
+    const add = event.target.closest('[data-add]');
     if (add) {
-      carryOver({ date: add.dataset.date });
-      location.hash = '#/add/expense';
+      openAddForm(add.dataset.add, add.dataset.date);
+      return;
+    }
+    // 表示するものの選択【STEP 10-3】
+    const filter = event.target.closest('[data-filter]')?.dataset.filter;
+    if (filter) {
+      if (hidden.has(filter)) hidden.delete(filter);
+      else hidden.add(filter);
+      changeHidden(filter);
+    } else if (event.target.closest('[data-action="show-all"]')) {
+      hidden.clear();
+      changeHidden(FILTERS[0].id);
     }
   });
+
+  /** 表示を変えて、選んだ内容を覚えておく */
+  function changeHidden(focusFilter) {
+    update({ focusFilter });
+    setMeta(HIDDEN_KEY, [...hidden]).catch((error) => {
+      console.error(error);
+      showToast(`表示の設定を保存できませんでした：${error.message}`, { type: 'error' });
+    });
+  }
 
   update();
 }
 
 /* ---------------- 部品 ---------------- */
 
-const CHIP_COUNT = 2; // 1マスに名前を表示する予定の数
+const PLAN_CHIP_COUNT = 2; // 1マスに名前を表示する予定の数
+const CHIP_COUNT = 3; // 1マスに表示する、予定の名前とシフトの時間の合計の数
+const HIDDEN_TEXT = '表示しているものはありません（隠しているものがあります）';
+const ADD_BUTTONS = [
+  { kind: 'expense', label: '支出' },
+  { kind: 'income', label: '収入' },
+  { kind: 'plan', label: '予定' },
+  { kind: 'shift', label: 'シフト' },
+];
+
+/** マスに入る短い時間（「9-14」「17:30-22」。日付をまたぐときは「22-翌2」）。長いときは「-」の後で折り返す */
+function shortTimeHTML(shift) {
+  const short = (time) => {
+    const [h, m] = time.split(':');
+    return m === '00' ? String(Number(h)) : `${Number(h)}:${m}`;
+  };
+  return escapeHTML(`${short(shift.start)}-`) + `<wbr>${escapeHTML(`${shift.end <= shift.start ? '翌' : ''}${short(shift.end)}`)}`;
+}
 
 /**
- * 月表示のマスに出す、予定の名前（ラベルの色）【STEP 7】
+ * 月表示のマスに出す、予定の名前（ラベルの色）【STEP 7】と、シフトの時間（バイト先の色）【STEP 10-3】
  * 何日も続く予定は、続きの日はマスの左端を平らにして「つながっている」ように見せる
  */
-export function chipsHTML(plans, date) {
-  if (!plans.length) return '';
-  const shown = plans.slice(0, CHIP_COUNT);
-  const rest = plans.length - shown.length;
-  return `<span class="cal-chips">${shown
+function chipsHTML(plans, date, shifts) {
+  if (!plans.length && !shifts.length) return '';
+  const shownPlans = plans.slice(0, PLAN_CHIP_COUNT);
+  const shownShifts = shifts.slice(0, CHIP_COUNT - shownPlans.length);
+  const rest = plans.length + shifts.length - shownPlans.length - shownShifts.length;
+  const shiftChips = shownShifts.map(
+    (s) => `<span class="cal-chip is-shift tint" data-color="${escapeHTML(findJob(s.jobId)?.color || 'gray')}" data-shift-id="${escapeHTML(s.id)}">${shortTimeHTML(s)}</span>`,
+  );
+  return `<span class="cal-chips">${shownPlans
     .map((p) => {
       const classes = ['cal-chip', 'tint'];
       if (p.date < date) classes.push('is-cont'); // 前の日から続いている
       if (p.endDate && p.endDate > date) classes.push('is-cont-next'); // 次の日へ続く
       return `<span class="${classes.join(' ')}" data-color="${escapeHTML(planColor(p))}" data-plan-id="${escapeHTML(p.id)}">${escapeHTML(p.title)}</span>`;
     })
-    .join('')}${rest > 0 ? `<span class="cal-more">+${rest}</span>` : ''}</span>`;
+    .join('')}${shiftChips.join('')}${rest > 0 ? `<span class="cal-more">+${rest}</span>` : ''}</span>`;
 }
 
 /** 記録・予定・シフト・引き落とし予定・給料日が何もない日か */
@@ -406,19 +512,6 @@ function weekendClass(weekday) {
   if (weekday === 0) return 'is-sun';
   if (weekday === 6) return 'is-sat';
   return '';
-}
-
-/** 色の説明 */
-function legendHTML() {
-  return `
-    <div class="cal-legend" aria-hidden="true">
-      <span><i class="legend-mark is-income">+</i>収入</span>
-      <span><i class="legend-mark is-expense">-</i>支出</span>
-      <span><i class="cal-dot is-transfer"></i>振替・投資</span>
-      <span><i class="legend-chip"></i>予定（ラベルの色）</span>
-      <span><i class="cal-dot is-shift"></i>シフト</span>
-      <span><i class="cal-dot is-due"></i>引き落とし・給料日</span>
-    </div>`;
 }
 
 /** 収入・支出・収支の3つ並び（実績だけの合計） */

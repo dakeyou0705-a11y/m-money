@@ -10,6 +10,7 @@
 // 1つの予定は1回だけ実績にできます（二重登録の防止）。
 //
 // 【STEP 7】ラベル（色分け）・終日／時刻・何日も続く予定（「その他」だけ）・場所 を入力できます。
+// 【STEP 10-4】チェックリストを付けられます。編集画面から「コピー」「送る」を開けます（plan-copy.js）。
 // =============================================================
 
 import { categoriesOfType, findCategory } from '../categories.js';
@@ -48,6 +49,7 @@ import {
 import { renderTransactionForm } from './transaction-form.js';
 import { renderTransferForm } from './transfer-form.js';
 import { renderInvestForm } from './invest-form.js';
+import { checklistFieldHTML, setupChecklist } from './checklist.js';
 import { labelFieldHTML, setupLabelPicker, setupTimeFields, timeFieldsHTML } from './plan-fields.js';
 
 const CREDIT = '__credit__'; // 積立の支払元「クレジットカード（クレカ積立）」の値
@@ -161,6 +163,7 @@ export async function renderPlanForm(root, ctx) {
   els.multi.checked = multiDay;
   els.endDate.value = multiDay ? source.endDate : '';
   els.location.value = source?.location || '';
+  const checklist = setupChecklist(form, source, errorsUI); // 【STEP 10-4】
 
   renderCategoryOptions(source?.categoryId, source?.subcategoryId);
   renderMethodOptions(source?.paymentMethod);
@@ -349,6 +352,7 @@ export async function renderPlanForm(root, ctx) {
       ...timeFields.collect(),
       endDate: state.kind === 'event' && els.multi.checked ? els.endDate.value : null,
       location: els.location.value,
+      checklist: checklist.read(), // 【STEP 10-4】
     };
     if (state.kind === 'expense' || state.kind === 'income') {
       Object.assign(input, {
@@ -435,6 +439,21 @@ export async function renderPlanForm(root, ctx) {
     saving = true; // 画面を離れるので、未保存の確認は出さない
     ctx.replace(`#/plan/${encodeURIComponent(plan.id)}/complete`);
   });
+
+  // 「コピー」「送る」（編集のときだけ）【STEP 10-4】。変更があれば、先に予定を保存してから進む
+  const openWith = (page, move) => async () => {
+    if (saving) return;
+    let plan = existing;
+    if (isDirty()) {
+      plan = await save();
+      if (!plan) return;
+      showToast('変更を保存しました');
+    }
+    saving = true; // 画面を離れるので、未保存の確認は出さない
+    move(`#/plan/${encodeURIComponent(plan.id)}/${page}`);
+  };
+  form.querySelector('[data-action="copy-plan"]')?.addEventListener('click', openWith('copy', (hash) => ctx.replace(hash))); // コピーしたあとは、カレンダーへ戻る
+  form.querySelector('[data-action="send-plan"]')?.addEventListener('click', openWith('send', (hash) => { location.hash = hash; })); // 閉じると、この画面へ戻る
 
   // 削除（編集のときだけ）
   form.querySelector('[data-action="delete"]')?.addEventListener('click', async () => {
@@ -690,11 +709,26 @@ function template({ isEdit, existing, linkedTx, locked, today }) {
         </div>
       </div>
 
+      <!-- 【STEP 10-4】 -->
+      ${checklistFieldHTML({
+        note: existing?.recurringId
+          ? '定期設定の内容を変える・停止する・削除すると、今日以降の予定は作り直され（または消え）、この回に付けたチェックリストも消えます。'
+          : '',
+      })}
+
       <p class="hint plan-hint" data-role="kind-hint"></p>
 
       <div class="form-actions">
         <button type="submit" class="btn btn-primary">${isEdit ? '変更を保存' : '予定を追加'}</button>
-        ${isEdit ? '<button type="button" class="btn btn-destructive" data-action="delete">この予定を削除</button>' : ''}
+        ${
+          isEdit
+            ? `<div class="button-row plan-tools">
+                 <button type="button" class="btn btn-secondary" data-action="copy-plan">📋 コピー</button>
+                 <button type="button" class="btn btn-secondary" data-action="send-plan">💬 送る</button>
+               </div>
+               <button type="button" class="btn btn-destructive" data-action="delete">この予定を削除</button>`
+            : ''
+        }
       </div>
       ${
         isEdit

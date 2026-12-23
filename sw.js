@@ -19,11 +19,11 @@
 //
 // ・APP_FILES に書いたファイルは、最初に開いたときにまとめて保存します（約1.4MB）。
 //   ファイルを増やしたら APP_FILES に足し、VERSION を変えてください。
-//   アプリを直したときも VERSION を変えると、直したファイルをまとめて保存し直します（10-0：足し算のできるテンキー）。
+//   アプリを直したときも VERSION を変えると、直したファイルをまとめて保存し直します（10-4：メモ・チェックリスト・予定のコピーと送信）。
 // ・vendor/tesseract/ のファイルを入れ替えたときは、OCR_CACHE の番号を変えてください。
 // =============================================================
 
-const VERSION = '10-0';
+const VERSION = '10-4';
 const APP_CACHE = `my-money-app-${VERSION}`;
 const OCR_CACHE = 'my-money-ocr-1';
 const NETWORK_TIMEOUT_MS = 4000; // これより返事が遅ければ、保存しておいたものを使う
@@ -58,11 +58,14 @@ const APP_FILES = [
   'js/imagesave.js',
   'js/jobs.js',
   'js/labels.js',
+  'js/memos.js',
   'js/ocr.js',
   'js/ocrparse.js',
+  'js/payyear.js',
   'js/plans.js',
   'js/pwa.js',
   'js/recurrings.js',
+  'js/simulation.js',
   'js/textinput.js',
   'js/textquery.js',
   'js/textschedule.js',
@@ -82,6 +85,7 @@ const APP_FILES = [
   'js/views/card-detail.js',
   'js/views/card-form.js',
   'js/views/category-form.js',
+  'js/views/checklist.js',
   'js/views/components.js',
   'js/views/dictionary-form.js',
   'js/views/dictionary.js',
@@ -96,14 +100,20 @@ const APP_FILES = [
   'js/views/invest-form.js',
   'js/views/job-form.js',
   'js/views/label-form.js',
+  'js/views/memos.js',
   'js/views/menu.js',
   'js/views/mini-calendar.js',
+  'js/views/pay-year.js',
+  'js/views/plan-copy.js',
   'js/views/plan-fields.js',
   'js/views/plan-form.js',
   'js/views/recurring-form.js',
   'js/views/recurring-list.js',
+  'js/views/shift-bulk.js',
   'js/views/shift-form.js',
   'js/views/shifts.js',
+  'js/views/sim-form.js',
+  'js/views/simulation.js',
   'js/views/snapshot-form.js',
   'js/views/text-input.js',
   'js/views/transaction-form.js',

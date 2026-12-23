@@ -3,10 +3,26 @@
 //
 // ・#/job/new        … 新規登録
 // ・#/job/<ID>/edit  … 編集・削除
+//
+// 【STEP 10-2】「よく使う時間」（早番・遅番など）の登録・変更・削除を追加しました。
 // =============================================================
 
 import { getAccounts } from '../assets.js';
-import { JOB_COLORS, JOB_COLOR_NAMES, PAY_MONTH_OPTIONS, deleteJob, findJob, findJobUsage, payDateFor, periodMonthFor, saveJob } from '../jobs.js';
+import {
+  BREAK_OPTIONS,
+  JOB_COLORS,
+  JOB_COLOR_NAMES,
+  MAX_PATTERNS,
+  PAY_MONTH_OPTIONS,
+  deleteJob,
+  findJob,
+  findJobUsage,
+  formatMinutes,
+  getShiftPatterns,
+  payDateFor,
+  periodMonthFor,
+  saveJob,
+} from '../jobs.js';
 import { alertDialog, confirmDialog, showToast } from '../ui.js';
 import { escapeHTML, formatAmountInput, formatDateLabel, formatMonthLabel, formatShortDate, parseAmountInput, todayString } from '../utils.js';
 import { colorDotHTML } from './components.js';
@@ -49,6 +65,8 @@ export async function renderJobForm(root, ctx) {
     preview: form.querySelector('[data-role="preview"]'),
     memo: form.querySelector('#f-memo'),
     archived: form.querySelector('#f-archived'),
+    patterns: form.querySelector('[data-role="patterns"]'),
+    addPattern: form.querySelector('[data-action="add-pattern"]'),
   };
   const errorsUI = createErrorHelpers(form);
 
@@ -66,6 +84,8 @@ export async function renderJobForm(root, ctx) {
   els.account.innerHTML = accountOptionsHTML({ selectedId: existing ? existing.accountId || '' : firstBank, noneOption: '未設定' });
   els.memo.value = existing?.memo || '';
   if (els.archived) els.archived.checked = Boolean(existing?.archived);
+  getShiftPatterns(existing).forEach((p) => addPatternRow(p));
+  updatePatternButton();
   applyColor();
   updatePreview();
 
@@ -76,6 +96,43 @@ export async function renderJobForm(root, ctx) {
     els.colors.querySelectorAll('[data-color-id]').forEach((btn) => {
       btn.setAttribute('aria-pressed', String(btn.dataset.colorId === color));
     });
+  }
+
+  /** よく使う時間の入力欄を1件分ふやす */
+  function addPatternRow(pattern) {
+    const li = document.createElement('li');
+    li.className = 'pattern-item';
+    li.dataset.patternId = pattern?.id || '';
+    const minutes = Number(pattern?.breakMinutes) || 0;
+    const options = BREAK_OPTIONS.includes(minutes) ? BREAK_OPTIONS : [...BREAK_OPTIONS, minutes].sort((a, b) => a - b);
+    li.innerHTML = `
+      <div class="pattern-line">
+        <input type="text" data-p="name" maxlength="20" placeholder="名前（例：早番）" aria-label="名前" autocomplete="off">
+        <select data-p="break" aria-label="休憩">${options.map((m) => `<option value="${m}">${m === 0 ? '休憩なし' : `休憩${formatMinutes(m)}`}</option>`).join('')}</select>
+      </div>
+      <div class="pattern-line">
+        <input type="time" data-p="start" step="300" aria-label="開始">
+        <span aria-hidden="true">〜</span>
+        <input type="time" data-p="end" step="300" aria-label="終了">
+        <button type="button" class="mini-btn is-danger" data-action="remove-pattern">削除</button>
+      </div>`;
+    li.querySelector('[data-p="name"]').value = pattern?.name || '';
+    li.querySelector('[data-p="start"]').value = pattern?.start || '';
+    li.querySelector('[data-p="end"]').value = pattern?.end || '';
+    li.querySelector('[data-p="break"]').value = String(minutes);
+    els.patterns.append(li);
+    return li;
+  }
+  const readPatterns = () =>
+    [...els.patterns.children].map((li) => ({
+      id: li.dataset.patternId || null,
+      name: li.querySelector('[data-p="name"]').value,
+      start: li.querySelector('[data-p="start"]').value,
+      end: li.querySelector('[data-p="end"]').value,
+      breakMinutes: Number(li.querySelector('[data-p="break"]').value),
+    }));
+  function updatePatternButton() {
+    els.addPattern.hidden = els.patterns.children.length >= MAX_PATTERNS;
   }
 
   /** 「今日働いた分は、いつ支給されるか」の例 */
@@ -109,6 +166,19 @@ export async function renderJobForm(root, ctx) {
     }),
   );
   els.name.addEventListener('input', () => errorsUI.clear('name'));
+  els.addPattern.addEventListener('click', () => {
+    addPatternRow(null).querySelector('[data-p="name"]').focus();
+    updatePatternButton();
+  });
+  els.patterns.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-action="remove-pattern"]');
+    if (!button) return;
+    button.closest('.pattern-item').remove(); // 「変更を保存」を押すまでは、登録したものは消えない
+    errorsUI.clear('shiftPatterns');
+    updatePatternButton();
+    els.addPattern.focus({ preventScroll: true });
+  });
+  els.patterns.addEventListener('input', () => errorsUI.clear('shiftPatterns'));
   setupAmountInput(els.wage, () => errorsUI.clear('hourlyWage'));
   setupAmountInput(els.transport, () => errorsUI.clear('transport'));
   preventEnterSubmit(form);
@@ -132,6 +202,7 @@ export async function renderJobForm(root, ctx) {
       accountId: els.account.value || null,
       memo: els.memo.value,
       archived: els.archived ? els.archived.checked : false,
+      shiftPatterns: readPatterns(),
     };
     saving = true;
     setBusy(form, true);
@@ -284,6 +355,13 @@ function template({ isEdit, existing }) {
         </div>
       </section>
       <p class="hint card-hint" data-role="preview"></p>
+      <section class="card form-group" data-field="shiftPatterns" aria-labelledby="pattern-title">
+        <h2 class="card-title" id="pattern-title">よく使う時間</h2>
+        <ul class="pattern-list" data-role="patterns"></ul>
+        <p class="field-error" data-error-for="shiftPatterns" aria-live="polite"></p>
+        <button type="button" class="form-link-btn" data-action="add-pattern">＋ 時間を追加</button>
+      </section>
+      <p class="hint">「早番 9:00〜14:00」のように登録すると、シフトの入力画面で、押すだけで時間が入ります。変えたり消したりしても、登録済みのシフトは変わりません。</p>
       <p class="hint">給料の見込みは「時給 × 働いた時間 ＋ 手当 ＋ 交通費」で計算します（税金などは引いていません）。実際の金額は、振り込まれたあとに「実際の給料を入力」で記録してください。</p>
 
       <div class="card form-group">

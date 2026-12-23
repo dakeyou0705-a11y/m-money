@@ -6,9 +6,14 @@
 //
 // シフトを登録すると、給料の「見込み」を自動で計算します。
 // 見込みは収入には入りません（実際の給料は「実際の給料を入力」で記録します）。
+//
+// 【STEP 10-2】バイト先・時間・時給の入力欄（setupShiftFields など）は、
+// 「まとめて登録」の画面（shift-bulk.js）でも同じものを使います。
 // =============================================================
 
 import {
+  BREAK_OPTIONS,
+  addShiftPattern,
   deleteShift,
   findJob,
   formatClock,
@@ -16,7 +21,9 @@ import {
   getActiveJobs,
   getJobs,
   getShift,
+  getShiftPatterns,
   listAllShifts,
+  patternKey,
   payDateFor,
   periodMonthFor,
   saveShift,
@@ -45,9 +52,6 @@ import {
   setupAmountInput,
 } from './form-common.js';
 
-/** 休憩の選択肢（分） */
-const BREAK_OPTIONS = [0, 15, 30, 45, 60, 75, 90, 120, 150, 180];
-
 export async function renderShiftForm(root, ctx) {
   const isEdit = ctx.params[0] !== 'new';
   const existing = isEdit ? (await getShift(ctx.params[0] || '')) || null : null;
@@ -59,39 +63,18 @@ export async function renderShiftForm(root, ctx) {
 
   const jobs = getJobs().filter((j) => !j.archived || j.id === existing?.jobId);
   if (jobs.length === 0) {
-    root.innerHTML = `
-      <header class="nav-bar">
-        <button type="button" class="nav-btn" data-action="cancel">キャンセル</button>
-        <h1 class="nav-title">シフトを追加</h1>
-        <span></span>
-      </header>
-      ${emptyState({
-        icon: '🏪',
-        title: 'まだバイト先が登録されていません',
-        message: '先にバイト先（時給・締め日・給料日）を登録してください。',
-        action: { href: '#/job/new', label: 'バイト先を登録する' },
-      })}`;
-    root.querySelector('[data-action="cancel"]').addEventListener('click', () => ctx.goBack('#/shifts'));
+    renderNoJobs(root, ctx, 'シフトを追加');
     return;
   }
 
   const allShifts = await listAllShifts();
   const presetDate = !isEdit && isValidDateString(ctx.params[1] || '') ? ctx.params[1] : null;
-  let jobId = existing?.jobId || getActiveJobs()[0]?.id || jobs[0].id;
   let saving = false;
-  let wageTouched = isEdit; // 時給を自分で変えたか（変えていなければバイト先に合わせる）
 
   root.innerHTML = template({ isEdit, existing, jobs });
   const form = root.querySelector('form');
   const els = {
-    jobs: form.querySelector('[data-role="jobs"]'),
     date: form.querySelector('#f-date'),
-    start: form.querySelector('#f-start'),
-    end: form.querySelector('#f-end'),
-    presets: form.querySelector('[data-role="presets"]'),
-    breakMin: form.querySelector('#f-break'),
-    wage: form.querySelector('#f-wage'),
-    transport: form.querySelector('#f-transport'),
     memo: form.querySelector('#f-memo'),
     preview: form.querySelector('[data-role="preview"]'),
   };
@@ -99,74 +82,19 @@ export async function renderShiftForm(root, ctx) {
 
   // ---------- 初期値 ----------
   els.date.value = existing?.date || presetDate || todayString();
-  const last = lastShiftOf(jobId);
-  els.start.value = existing?.start || last?.start || '10:00';
-  els.end.value = existing?.end || last?.end || '18:00';
-  els.breakMin.value = String(existing?.breakMinutes ?? last?.breakMinutes ?? 60);
   els.memo.value = existing?.memo || '';
-  applyJob(existing);
+  const fields = setupShiftFields(form, { jobs, allShifts, existing, errorsUI, onChange: updatePreview });
+  updatePreview();
 
+  const snapshot = () => JSON.stringify([els.date.value, els.memo.value, fields.read()]);
   const initialSnapshot = snapshot();
   const isDirty = () => !saving && snapshot() !== initialSnapshot;
 
-  /** そのバイト先の、いちばん新しいシフト */
-  function lastShiftOf(id) {
-    return allShifts
-      .filter((s) => s.jobId === id && s.id !== existing?.id)
-      .sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt).localeCompare(String(a.createdAt)))[0];
-  }
-
-  /** バイト先を選んだときの表示（時給・交通費・よく使う時間） */
-  function applyJob(source = null) {
-    const job = findJob(jobId);
-    els.jobs.querySelectorAll('[data-job-id]').forEach((btn) => {
-      const selected = btn.dataset.jobId === jobId;
-      btn.classList.toggle('is-selected', selected);
-      btn.setAttribute('aria-pressed', String(selected));
-    });
-    if (source) {
-      els.wage.value = formatAmountInput(String(source.hourlyWage));
-      els.transport.value = source.transport ? formatAmountInput(String(source.transport)) : '';
-    } else if (!wageTouched && job) {
-      els.wage.value = formatAmountInput(String(job.hourlyWage));
-      els.transport.value = job.transport ? formatAmountInput(String(job.transport)) : '';
-    }
-    renderPresets();
-    updatePreview();
-  }
-
-  /** よく使う時間（そのバイト先の過去のシフトから、多い順に3つ） */
-  function renderPresets() {
-    const counts = new Map();
-    for (const s of allShifts) {
-      if (s.jobId !== jobId) continue;
-      const key = `${s.start}|${s.end}|${s.breakMinutes}`;
-      counts.set(key, (counts.get(key) || 0) + 1);
-    }
-    const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
-    els.presets.hidden = top.length === 0;
-    els.presets.innerHTML = top
-      .map(([key]) => {
-        const [start, end, br] = key.split('|');
-        const label = `${start}〜${end}${Number(br) ? `（休憩${br}分）` : ''}`;
-        return `<button type="button" class="pill" data-preset="${escapeHTML(key)}">${escapeHTML(label)}</button>`;
-      })
-      .join('');
-  }
-
   /** 働いた時間と給料の見込み */
   function updatePreview() {
-    const job = findJob(jobId);
-    const pay = shiftPay(
-      {
-        start: els.start.value,
-        end: els.end.value,
-        breakMinutes: Number(els.breakMin.value),
-        hourlyWage: parseAmountInput(els.wage.value),
-        transport: els.transport.value.trim() === '' ? 0 : parseAmountInput(els.transport.value),
-      },
-      job,
-    );
+    const input = fields.read();
+    const job = findJob(input.jobId);
+    const pay = shiftPay(input, job);
     if (!pay || pay.workMin <= 0 || !Number.isFinite(pay.total)) {
       els.preview.innerHTML = '<p class="list-caption">開始・終了の時刻と時給を入力すると、給料の見込みを計算します。</p>';
       return;
@@ -191,57 +119,8 @@ export async function renderShiftForm(root, ctx) {
   }
 
   // ---------- 操作への反応 ----------
-  els.jobs.addEventListener('click', (event) => {
-    const next = event.target.closest('[data-job-id]')?.dataset.jobId;
-    if (!next || next === jobId) return;
-    jobId = next;
-    errorsUI.clear('jobId');
-    if (!isEdit) {
-      wageTouched = false;
-      const lastOfJob = lastShiftOf(jobId);
-      if (lastOfJob) {
-        els.start.value = lastOfJob.start;
-        els.end.value = lastOfJob.end;
-        els.breakMin.value = String(lastOfJob.breakMinutes);
-      }
-    }
-    applyJob();
-  });
-  els.presets.addEventListener('click', (event) => {
-    const key = event.target.closest('[data-preset]')?.dataset.preset;
-    if (!key) return;
-    const [start, end, br] = key.split('|');
-    els.start.value = start;
-    els.end.value = end;
-    els.breakMin.value = br;
-    errorsUI.clear('start');
-    errorsUI.clear('end');
-    updatePreview();
-  });
-  [els.start, els.end].forEach((el) =>
-    el.addEventListener('input', () => {
-      errorsUI.clear('start');
-      errorsUI.clear('end');
-      errorsUI.clear('breakMinutes');
-      updatePreview();
-    }),
-  );
-  els.breakMin.addEventListener('change', () => {
-    errorsUI.clear('breakMinutes');
-    updatePreview();
-  });
   els.date.addEventListener('input', () => {
     errorsUI.clear('date');
-    updatePreview();
-  });
-  setupAmountInput(els.wage, () => {
-    wageTouched = true;
-    errorsUI.clear('hourlyWage');
-    updatePreview();
-  });
-  setupAmountInput(els.transport, () => {
-    wageTouched = true;
-    errorsUI.clear('transport');
     updatePreview();
   });
   preventEnterSubmit(form);
@@ -251,16 +130,7 @@ export async function renderShiftForm(root, ctx) {
     event.preventDefault();
     if (saving) return;
     errorsUI.clearAll();
-    const input = {
-      jobId,
-      date: els.date.value,
-      start: els.start.value,
-      end: els.end.value,
-      breakMinutes: Number(els.breakMin.value),
-      hourlyWage: els.wage.value.trim() === '' ? null : parseAmountInput(els.wage.value),
-      transport: els.transport.value.trim() === '' ? 0 : parseAmountInput(els.transport.value),
-      memo: els.memo.value,
-    };
+    const input = { ...fields.read(), date: els.date.value, memo: els.memo.value };
     saving = true;
     setBusy(form, true);
     try {
@@ -300,26 +170,213 @@ export async function renderShiftForm(root, ctx) {
       showToast(`削除できませんでした：${error.message}`, { type: 'error' });
     }
   });
-
-  function snapshot() {
-    return JSON.stringify([
-      jobId,
-      els.date.value,
-      els.start.value,
-      els.end.value,
-      els.breakMin.value,
-      els.wage.value,
-      els.transport.value,
-      els.memo.value,
-    ]);
-  }
 }
 
-function template({ isEdit, existing, jobs }) {
-  return `
-    <form class="tx-form" novalidate>
-      ${formNavHTML(isEdit ? 'シフトを編集' : 'シフトを追加')}
+/* =============================================================
+ * 入力欄の共通部品（1件ずつの登録・まとめて登録の両方で使う）【STEP 10-2】
+ * ============================================================= */
 
+/** バイト先がまだないときの画面 */
+export function renderNoJobs(root, ctx, title) {
+  root.innerHTML = `
+    <header class="nav-bar">
+      <button type="button" class="nav-btn" data-action="cancel">キャンセル</button>
+      <h1 class="nav-title">${escapeHTML(title)}</h1>
+      <span></span>
+    </header>
+    ${emptyState({
+      icon: '🏪',
+      title: 'まだバイト先が登録されていません',
+      message: '先にバイト先（時給・締め日・給料日）を登録してください。',
+      action: { href: '#/job/new', label: 'バイト先を登録する' },
+    })}`;
+  root.querySelector('[data-action="cancel"]').addEventListener('click', () => ctx.goBack('#/shifts'));
+}
+
+/** 「9:00〜14:00（休憩15分）」 */
+export const patternText = (p) => `${p.start}〜${p.end}${Number(p.breakMinutes) ? `（休憩${p.breakMinutes}分）` : ''}`;
+
+/**
+ * バイト先・時間・時給の入力欄を動かす（HTML は jobPillsCardHTML と shiftFieldRowsHTML）
+ * jobId：最初に選ぶバイト先。existing：編集するシフト。onChange：入力が変わったときに呼ぶ
+ * 戻り値：{ read() … 今の入力 { jobId, start, end, breakMinutes, hourlyWage, transport } }
+ */
+export function setupShiftFields(form, { jobs, allShifts, existing = null, jobId: firstJobId = null, errorsUI, onChange }) {
+  let jobId = existing?.jobId || firstJobId || getActiveJobs()[0]?.id || jobs[0].id;
+  let wageTouched = Boolean(existing); // 時給を自分で変えたか（変えていなければバイト先に合わせる）
+  const els = {
+    jobs: form.querySelector('[data-role="jobs"]'),
+    start: form.querySelector('#f-start'),
+    end: form.querySelector('#f-end'),
+    presets: form.querySelector('[data-role="presets"]'),
+    breakMin: form.querySelector('#f-break'),
+    wage: form.querySelector('#f-wage'),
+    transport: form.querySelector('#f-transport'),
+    patternOpen: form.querySelector('[data-action="open-pattern"]'),
+    patternRow: form.querySelector('[data-role="pattern-row"]'),
+    patternName: form.querySelector('#f-pattern-name'),
+    patternError: form.querySelector('[data-role="pattern-error"]'),
+  };
+
+  const read = () => ({
+    jobId,
+    start: els.start.value,
+    end: els.end.value,
+    breakMinutes: Number(els.breakMin.value),
+    hourlyWage: els.wage.value.trim() === '' ? null : parseAmountInput(els.wage.value),
+    transport: els.transport.value.trim() === '' ? 0 : parseAmountInput(els.transport.value),
+  });
+
+  /** そのバイト先の、いちばん新しいシフト */
+  function lastShiftOf(id) {
+    return allShifts
+      .filter((s) => s.jobId === id && s.id !== existing?.id)
+      .sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt).localeCompare(String(a.createdAt)))[0];
+  }
+
+  /** 休憩を入れる（選択肢にない分数のときは、選択肢に足す） */
+  function setBreak(minutes) {
+    const value = String(Number(minutes) || 0);
+    if (![...els.breakMin.options].some((o) => o.value === value)) els.breakMin.add(new Option(formatMinutes(Number(value)), value));
+    els.breakMin.value = value;
+  }
+
+  function setTimes({ start, end, breakMinutes }) {
+    els.start.value = start;
+    els.end.value = end;
+    setBreak(breakMinutes);
+  }
+
+  /** バイト先を選んだときの表示（時給・交通費・よく使う時間） */
+  function applyJob(source = null) {
+    const job = findJob(jobId);
+    els.jobs.querySelectorAll('[data-job-id]').forEach((btn) => {
+      const selected = btn.dataset.jobId === jobId;
+      btn.classList.toggle('is-selected', selected);
+      btn.setAttribute('aria-pressed', String(selected));
+    });
+    if (source) {
+      els.wage.value = formatAmountInput(String(source.hourlyWage));
+      els.transport.value = source.transport ? formatAmountInput(String(source.transport)) : '';
+    } else if (!wageTouched && job) {
+      els.wage.value = formatAmountInput(String(job.hourlyWage));
+      els.transport.value = job.transport ? formatAmountInput(String(job.transport)) : '';
+    }
+    renderPresets();
+  }
+
+  /** よく使う時間（登録したもの → そのバイト先の過去のシフトから、多い順に3つ） */
+  function renderPresets() {
+    const patterns = getShiftPatterns(findJob(jobId));
+    const saved = new Set(patterns.map(patternKey));
+    const counts = new Map();
+    for (const s of allShifts) {
+      if (s.jobId !== jobId) continue;
+      const key = patternKey(s);
+      if (!saved.has(key)) counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    const past = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+    const pill = (key, html) => `<button type="button" class="pill" data-preset="${escapeHTML(key)}">${html}</button>`;
+    els.presets.hidden = patterns.length + past.length === 0;
+    els.presets.innerHTML = [
+      ...patterns.map((p) => pill(patternKey(p), `<strong>${escapeHTML(p.name)}</strong> ${escapeHTML(patternText(p))}`)),
+      ...past.map(([key]) => {
+        const [start, end, br] = key.split('|');
+        return pill(key, escapeHTML(patternText({ start, end, breakMinutes: br })));
+      }),
+    ].join('');
+  }
+
+  // ---------- 初期値 ----------
+  const last = lastShiftOf(jobId);
+  const firstPattern = getShiftPatterns(findJob(jobId))[0];
+  setTimes(existing || last || firstPattern || { start: '10:00', end: '18:00', breakMinutes: 60 });
+  applyJob(existing);
+
+  // ---------- 操作への反応 ----------
+  const clearTimeErrors = () => ['start', 'end', 'breakMinutes'].forEach((f) => errorsUI.clear(f));
+  els.jobs.addEventListener('click', (event) => {
+    const next = event.target.closest('[data-job-id]')?.dataset.jobId;
+    if (!next || next === jobId) return;
+    jobId = next;
+    errorsUI.clear('jobId');
+    if (!existing) {
+      wageTouched = false;
+      const times = lastShiftOf(jobId) || getShiftPatterns(findJob(jobId))[0];
+      if (times) setTimes(times);
+    }
+    closePatternRow();
+    applyJob();
+    onChange();
+  });
+  els.presets.addEventListener('click', (event) => {
+    const key = event.target.closest('[data-preset]')?.dataset.preset;
+    if (!key) return;
+    const [start, end, breakMinutes] = key.split('|');
+    setTimes({ start, end, breakMinutes });
+    clearTimeErrors();
+    onChange();
+  });
+  [els.start, els.end].forEach((el) =>
+    el.addEventListener('input', () => {
+      clearTimeErrors();
+      onChange();
+    }),
+  );
+  els.breakMin.addEventListener('change', () => {
+    errorsUI.clear('breakMinutes');
+    onChange();
+  });
+  setupAmountInput(els.wage, () => {
+    wageTouched = true;
+    errorsUI.clear('hourlyWage');
+    onChange();
+  });
+  setupAmountInput(els.transport, () => {
+    wageTouched = true;
+    errorsUI.clear('transport');
+    onChange();
+  });
+
+  // ---------- 「よく使う時間」に保存 ----------
+  function closePatternRow() {
+    els.patternRow.hidden = true;
+    els.patternOpen.hidden = false;
+    els.patternName.value = '';
+    els.patternError.textContent = '';
+  }
+  els.patternOpen.addEventListener('click', () => {
+    els.patternRow.hidden = false;
+    els.patternOpen.hidden = true;
+    els.patternName.focus();
+  });
+  els.patternName.addEventListener('input', () => {
+    els.patternError.textContent = '';
+  });
+  let savingPattern = false;
+  form.querySelector('[data-action="save-pattern"]').addEventListener('click', async () => {
+    if (savingPattern) return;
+    savingPattern = true;
+    try {
+      const { start, end, breakMinutes } = read();
+      const name = els.patternName.value;
+      await addShiftPattern(jobId, { name, start, end, breakMinutes });
+      closePatternRow();
+      renderPresets();
+      showToast('よく使う時間に保存しました');
+    } catch (error) {
+      els.patternError.textContent = error.message;
+    } finally {
+      savingPattern = false;
+    }
+  });
+
+  return { read };
+}
+
+/** バイト先を選ぶカード */
+export function jobPillsCardHTML(jobs) {
+  return `
       <section class="card category-card" data-field="jobId" aria-labelledby="job-title">
         <h2 class="card-title" id="job-title">バイト先</h2>
         <div class="pill-row job-pills" data-role="jobs">
@@ -330,16 +387,12 @@ function template({ isEdit, existing, jobs }) {
             .join('')}
         </div>
         <p class="field-error" data-error-for="jobId" aria-live="polite"></p>
-      </section>
+      </section>`;
+}
 
-      <div class="card form-group">
-        <div class="form-item" data-field="date">
-          <div class="form-row">
-            <label for="f-date">日付</label>
-            <input id="f-date" type="date" required data-focus-for="date">
-          </div>
-          <p class="field-error" data-error-for="date" aria-live="polite"></p>
-        </div>
+/** 開始・終了・休憩・時給・交通費の入力欄（カードの中の行） */
+export function shiftFieldRowsHTML() {
+  return `
         <div class="form-item" data-field="start">
           <div class="form-row">
             <label for="f-start">開始</label>
@@ -366,6 +419,17 @@ function template({ isEdit, existing, jobs }) {
           </div>
           <p class="field-error" data-error-for="breakMinutes" aria-live="polite"></p>
         </div>
+        <div class="form-item">
+          <button type="button" class="form-link-btn" data-action="open-pattern">＋ この時間を「よく使う時間」に保存</button>
+          <div data-role="pattern-row" hidden>
+            <div class="form-row">
+              <label for="f-pattern-name">よく使う時間の名前</label>
+              <input id="f-pattern-name" type="text" maxlength="20" placeholder="例：早番" autocomplete="off">
+              <button type="button" class="mini-btn" data-action="save-pattern">保存</button>
+            </div>
+            <p class="field-error" data-role="pattern-error" aria-live="polite"></p>
+          </div>
+        </div>
         <div class="form-item" data-field="hourlyWage">
           <div class="form-row">
             <label for="f-wage">時給（円）</label>
@@ -379,7 +443,24 @@ function template({ isEdit, existing, jobs }) {
             <input id="f-transport" type="text" inputmode="numeric" maxlength="7" placeholder="なしなら空欄" autocomplete="off" data-focus-for="transport">
           </div>
           <p class="field-error" data-error-for="transport" aria-live="polite"></p>
+        </div>`;
+}
+
+function template({ isEdit, existing, jobs }) {
+  return `
+    <form class="tx-form" novalidate>
+      ${formNavHTML(isEdit ? 'シフトを編集' : 'シフトを追加')}
+      ${jobPillsCardHTML(jobs)}
+
+      <div class="card form-group">
+        <div class="form-item" data-field="date">
+          <div class="form-row">
+            <label for="f-date">日付</label>
+            <input id="f-date" type="date" required data-focus-for="date">
+          </div>
+          <p class="field-error" data-error-for="date" aria-live="polite"></p>
         </div>
+        ${shiftFieldRowsHTML()}
       </div>
       <p class="hint">終了が開始より前の時刻（例：18:00〜翌2:00）は、日付をまたいだシフトとして計算します。予定のシフトを先に登録して、実際の時間が変わったら直す使い方もできます。</p>
 

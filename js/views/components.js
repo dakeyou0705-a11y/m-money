@@ -11,6 +11,7 @@ import { findJob, jobName } from '../jobs.js';
 import { canComplete, describePlan, isOverdue, planEndDate, planKindInfo, planTimeText } from '../plans.js';
 import { findLabel } from '../labels.js';
 import { escapeHTML, formatMonthLabel, formatShortDate, formatYen, todayString } from '../utils.js';
+import { checklistBadgeHTML } from './checklist.js';
 
 /** 丸いアイコン（{ icon: '🍙', color: 'orange' } の形を受け取る） */
 export function iconBadge(info, extraClass = '') {
@@ -180,7 +181,7 @@ export function planRow(plan, { showDate = false, today = todayString() } = {}) 
         ${iconBadge(info)}
         <span class="row-main">
           <span class="row-title">${recurringMark(plan)}${escapeHTML(info.title)}</span>
-          <span class="row-sub">${dateText}${planStatusBadge(plan, today)}${labelTagHTML(plan.labelId)}${subParts.join(' · ')}${plan.memo ? ' · 📝' : ''}</span>
+          <span class="row-sub">${dateText}${planStatusBadge(plan, today)}${labelTagHTML(plan.labelId)}${checklistBadgeHTML(plan)}${subParts.join(' · ')}${plan.memo ? ' · 📝' : ''}</span>
         </span>
         ${action ? '' : amountHTML}
       </a>

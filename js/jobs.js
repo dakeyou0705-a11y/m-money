@@ -13,6 +13,7 @@
 //   { id, name, color, hourlyWage(時給), nightPremium(深夜手当 22〜5時 25%増), overtimePremium(1日8時間を超えた分 25%増),
 //     transport(1日あたりの交通費), closingDay(締め日 1〜31。31は月末), payDay(給料日 1〜31。31は月末),
 //     payMonthOffset(0 = 当月、1 = 翌月、2 = 翌々月), payWeekendShift(土日なら前の平日), accountId(振込先),
+//     shiftPatterns(よく使う時間 [{ id, name('早番'), start, end, breakMinutes }]。登録していなければ項目なし)【STEP 10-2】,
 //     memo, archived, createdAt, updatedAt }
 // シフト1件のデータの形：
 //   { id, jobId, date(働き始めた日), start('09:00'), end('18:00'。開始より前なら翌日の時刻), breakMinutes(休憩・分),
@@ -34,9 +35,13 @@ import {
   weekendAdjusted,
 } from './utils.js';
 
-const LIMITS = { name: 50, memo: 1000, shiftMemo: 200 };
+const LIMITS = { name: 50, memo: 1000, shiftMemo: 200, patternName: 20 };
 const MAX_WAGE = 100000; // 時給・交通費の上限（入力ミス防止）
 const cleanText = (value, max) => String(value ?? '').trim().slice(0, max);
+
+export const BREAK_OPTIONS = [0, 15, 30, 45, 60, 75, 90, 120, 150, 180]; // 休憩の選択肢（分）
+export const MAX_PATTERNS = 10; // よく使う時間は、バイト先ごとに10件まで
+export const MAX_BULK_DATES = 100; // まとめて登録できる日数
 
 /** 給料日の月（締めた月から何か月後か） */
 export const PAY_MONTH_OPTIONS = [
@@ -110,7 +115,53 @@ export function validateJob(input) {
     errors.payDay = '当月払いの場合、給料日は締め日より後の日にしてください。';
   }
   if (value.accountId && !findAccount(value.accountId)) errors.accountId = '選んだ口座が見つかりません。';
+  // よく使う時間（指定がないときは、登録済みのものを変えない）【STEP 10-2】
+  if (input.shiftPatterns !== undefined) {
+    const patterns = validatePatterns(input.shiftPatterns);
+    if (patterns.error) errors.shiftPatterns = patterns.error;
+    value.shiftPatterns = patterns.value;
+  }
   return { errors, value };
+}
+
+/* ---------------- よく使う時間【STEP 10-2】 ---------------- */
+
+/** そのバイト先の「よく使う時間」 */
+export const getShiftPatterns = (job) => (Array.isArray(job?.shiftPatterns) ? job.shiftPatterns : []);
+
+/** 同じ時間かどうかを比べるための文字（例：'09:00|14:00|0'） */
+export const patternKey = (p) => `${p.start}|${p.end}|${Number(p.breakMinutes) || 0}`;
+
+/** よく使う時間の一覧をチェックする。戻り値：{ error（なければ空）, value } */
+function validatePatterns(list) {
+  const value = [];
+  let error = '';
+  const fail = (index, text) => {
+    if (!error) error = `${index + 1}件目：${text}`;
+  };
+  if (list.length > MAX_PATTERNS) error = `よく使う時間は${MAX_PATTERNS}件までです。`;
+  list.forEach((p, i) => {
+    const { errors, breakMinutes } = validateTimes(p);
+    const item = { id: p.id || createId(), name: cleanText(p.name, LIMITS.patternName), start: p.start, end: p.end, breakMinutes };
+    if (!item.name) fail(i, '名前を入力してください（例：早番）。');
+    const timeError = errors.start || errors.end || errors.breakMinutes;
+    if (timeError) fail(i, timeError);
+    if (value.some((other) => other.name === item.name)) fail(i, `「${item.name}」は、同じ名前がほかにあります。`);
+    else if (value.some((other) => patternKey(other) === patternKey(item))) fail(i, '同じ時間が、もう登録されています。');
+    value.push(item);
+  });
+  return { error, value };
+}
+
+/** よく使う時間を1件追加する（シフトの入力画面から） */
+export async function addShiftPattern(jobId, input) {
+  // 最新のバイト先のデータに書き足す（ほかの項目は変えない）
+  const job = await getOne(STORES.jobs, jobId);
+  if (!job) throw new Error('バイト先が見つかりません。');
+  const { error, value } = validatePatterns([...getShiftPatterns(job), input]);
+  if (error) throw new Error(error.replace(/^\d+件目：/, ''));
+  await putOne(STORES.jobs, { ...job, shiftPatterns: value, updatedAt: new Date().toISOString() });
+  await loadJobs();
 }
 
 export async function saveJob(input, existing = null) {
@@ -240,11 +291,9 @@ export function shiftPay(shift, job) {
 
 /* ---------------- シフトの入力チェック・保存 ---------------- */
 
-export function validateShift(input) {
+/** 開始・終了・休憩のチェック（シフトと、よく使う時間で同じ） */
+function validateTimes(input) {
   const errors = {};
-  const job = findJob(input.jobId);
-  if (!job) errors.jobId = 'バイト先を選んでください。';
-  if (!isValidDateString(input.date)) errors.date = '日付を正しく入力してください。';
   const start = toMinutes(input.start);
   const end = toMinutes(input.end);
   if (Number.isNaN(start)) errors.start = '開始時刻を入力してください。';
@@ -257,6 +306,16 @@ export function validateShift(input) {
     const span = (end <= start ? end + 1440 : end) - start;
     if (breakMinutes >= span) errors.breakMinutes = '休憩が働いた時間より長くなっています。';
   }
+  return { errors, breakMinutes };
+}
+
+export function validateShift(input) {
+  const errors = {};
+  const job = findJob(input.jobId);
+  if (!job) errors.jobId = 'バイト先を選んでください。';
+  if (!isValidDateString(input.date)) errors.date = '日付を正しく入力してください。';
+  const { errors: timeErrors, breakMinutes } = validateTimes(input);
+  Object.assign(errors, timeErrors);
 
   const wageError = yenError(input.hourlyWage, '時給', { allowZero: false });
   if (wageError) errors.hourlyWage = wageError;
@@ -291,6 +350,64 @@ export async function saveShift(input, existing = null) {
   };
   await putOne(STORES.shifts, record);
   return record;
+}
+
+/* ---------------- まとめて登録【STEP 10-2】 ---------------- */
+
+/** シフトの始まりと終わりを、日付も含めた分で表す（日付をまたぐシフトも比べられるように） */
+function shiftSpan(shift) {
+  const minutes = shiftMinutes(shift);
+  if (!minutes || !isValidDateString(shift.date)) return null;
+  const [y, m, d] = shift.date.split('-').map(Number);
+  const base = Date.UTC(y, m - 1, d) / 60000;
+  return [base + minutes.start, base + minutes.end];
+}
+
+/** 同じバイト先のシフトと、時間が重なっているか */
+export function findOverlap(shift, shifts) {
+  const span = shiftSpan(shift);
+  if (!span) return null;
+  return (
+    shifts.find((other) => {
+      if (other.jobId !== shift.jobId) return false;
+      const o = shiftSpan(other);
+      return Boolean(o) && span[0] < o[1] && o[0] < span[1];
+    }) || null
+  );
+}
+
+/**
+ * 同じ時間のシフトを、選んだ日にまとめて登録する
+ * ・同じバイト先で時間が重なる日は登録しない（二重登録の防止。確認と保存を1つの処理で行う）
+ * ・途中で失敗したら、1件も登録しない
+ * 戻り値：{ saved: [登録したシフト], skipped: [重なっていた日付] }
+ */
+export async function saveShiftsTogether(input, dates) {
+  const list = [...new Set(dates)].sort();
+  const { errors, value } = validateShift({ ...input, date: list[0] || todayString() });
+  if (!list.length) errors.dates = '働く日を選んでください。';
+  else if (list.length > MAX_BULK_DATES) errors.dates = `一度に登録できるのは${MAX_BULK_DATES}日までです。`;
+  else if (list.some((d) => !isValidDateString(d))) errors.dates = '日付が正しくありません。選び直してください。';
+  throwIfErrors(errors);
+
+  const now = new Date().toISOString();
+  const saved = [];
+  const skipped = [];
+  await runTransaction([STORES.shifts], 'readwrite', (tx) => {
+    const store = tx.objectStore(STORES.shifts);
+    const request = store.index('jobId').getAll(value.jobId);
+    request.onsuccess = () => {
+      for (const date of list) {
+        const record = { ...value, date, id: createId(), createdAt: now, updatedAt: now };
+        if (findOverlap(record, request.result)) skipped.push(date);
+        else {
+          store.put(record);
+          saved.push(record);
+        }
+      }
+    };
+  });
+  return { saved, skipped };
 }
 
 export const getShift = (id) => getOne(STORES.shifts, id);

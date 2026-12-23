@@ -1190,6 +1190,11 @@ body.is-fullscreen .toast {
   border-left: 0.5px solid var(--separator);
 }
 
+/* ボタンが1つだけ（お知らせの「OK」）のときは、真ん中に置く */
+.dialog-actions button:only-child {
+  grid-column: 1 / -1;
+}
+
 .dialog-actions button:active {
   background: var(--fill);
 }
@@ -1929,21 +1934,70 @@ button.pill-link {
   }
 }
 
-/* 色の説明 */
-.cal-legend {
+/* 色の説明を兼ねた、表示するものの選択【STEP 10-3】 */
+.cal-filter {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 4px 14px;
-  margin: 10px 4px 0;
+  gap: 6px;
+  margin: 12px 0 0;
+}
+
+.cal-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 4px 11px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.cal-filter-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+
+/* 隠しているもの：点線の枠と打ち消し線（色だけに頼らない） */
+.cal-filter-btn[aria-pressed="false"] {
+  border: 1px dashed var(--text-3);
+  background: transparent;
+  color: var(--text-2);
+  text-decoration: line-through;
+}
+
+.cal-filter-btn[aria-pressed="false"] .cal-filter-mark {
+  opacity: 0.35;
+}
+
+.cal-filter-note {
+  margin: 6px 8px 0;
   font-size: 12px;
+  text-align: center;
   color: var(--text-2);
 }
 
-.cal-legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+.cal-filter-note .text-btn {
+  padding: 4px 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* 「＋ 支出」「＋ 収入」「＋ 予定」「＋ シフト」 */
+.button-row.cal-add {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.button-row.cal-add .btn-small {
+  padding-inline: 4px;
+  font-size: 14px;
+  white-space: nowrap;
 }
 
 .legend-mark {
@@ -2225,11 +2279,7 @@ button.pill-link {
   }
 }
 
-/* カレンダーの印：シフト（水色）・引き落とし予定と給料日（オレンジ） */
-.cal-dot.is-shift {
-  background: var(--c-teal);
-}
-
+/* カレンダーの印：引き落とし予定と給料日（オレンジ） */
 .cal-dot.is-due {
   background: var(--c-orange);
 }
@@ -2963,6 +3013,25 @@ button.pill-link {
   border-left: 3px solid var(--c-purple);
   border-radius: 2px;
   background: rgba(175, 82, 222, 0.22);
+}
+
+/* シフトの時間（バイト先の色）【STEP 10-3】 */
+.legend-chip.is-shift {
+  border-left-color: var(--c-teal);
+  background: rgba(48, 176, 199, 0.22);
+}
+
+.cal-chip.is-shift {
+  font-variant-numeric: tabular-nums;
+  line-height: 13px;
+  white-space: normal; /* 「17:30-21:45」のように長いときは、途中で切らずに2行にする */
+  word-break: keep-all; /* 「翌」と時刻の間では折り返さない */
+}
+
+@media (max-width: 340px) {
+  .cal-chip.is-shift {
+    font-size: 9px;
+  }
 }
 
 .cal-tip {
@@ -4900,6 +4969,660 @@ button.backup-row {
 /* テンキーが出ている間は、下のほうの項目もテンキーの上まで動かせるようにする */
 .tx-form.has-amount-pad {
   padding-bottom: calc(env(safe-area-inset-bottom) + 260px);
+}
+
+/* =============================================================
+ * 貯金シミュレーション【STEP 10-1】
+ * ============================================================= */
+.sim-summary {
+  margin-top: 4px;
+}
+
+.notice-card + .sim-summary {
+  margin-top: 12px;
+}
+
+.sim-summary h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.sim-summary .forecast-total strong {
+  font-size: 32px;
+}
+
+.sim-trial-total dt,
+.sim-trial-total dd {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.sim-goal {
+  margin: 0;
+  padding: 10px 0;
+  border-top: 0.5px solid var(--separator);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.sim-goal a {
+  color: var(--accent);
+}
+
+.sim-alert {
+  margin: 0;
+  padding: 10px 0;
+  border-top: 0.5px solid var(--separator);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--expense);
+}
+
+.sim-inline-btn {
+  padding: 4px 6px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sim-add {
+  margin-top: 0;
+}
+
+.sim-add .btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sim-trials {
+  margin-top: 10px;
+}
+
+.sim-average {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 0 10px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.sim-table-card {
+  padding: 4px 0;
+  overflow: hidden; /* 左に残す月の列が、カードの丸い角からはみ出さないように */
+}
+
+.sim-table th,
+.sim-table td {
+  padding: 9px 8px;
+}
+
+.sim-table thead th {
+  white-space: nowrap;
+}
+
+/* 横に動かしても、月の列は左に残す */
+.sim-table th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  padding-left: 16px;
+  background: var(--card);
+  white-space: nowrap;
+}
+
+.sim-table td:last-child,
+.sim-table th:last-child {
+  padding-right: 16px;
+}
+
+.sim-table tfoot th,
+.sim-table tfoot td {
+  border-top: 1px solid var(--separator);
+  font-weight: 600;
+}
+
+.sim-table tfoot th {
+  text-align: left;
+}
+
+.sim-months {
+  padding: 0 16px;
+}
+
+.sim-months details + details {
+  border-top: 0.5px solid var(--separator);
+}
+
+.sim-months summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  font-size: 16px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.sim-months summary::-webkit-details-marker {
+  display: none;
+}
+
+.sim-months summary::after {
+  content: "›";
+  color: var(--text-3);
+  font-size: 20px;
+  transition: transform 0.15s;
+}
+
+.sim-months details[open] summary::after {
+  transform: rotate(90deg);
+}
+
+.sim-month-change {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.sim-months .list {
+  margin: 0 -16px 8px;
+}
+
+.sim-months .forecast-note {
+  margin-top: 0;
+}
+
+.sim-notes {
+  margin: 16px 4px 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.sim-notes li + li {
+  margin-top: 4px;
+}
+
+.sim-preview {
+  margin-top: 16px;
+}
+
+.sim-preview .info-row strong {
+  text-align: right;
+}
+
+.sim-preview-empty {
+  margin: 0;
+  padding: 10px 0;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+/* =============================================================
+ * シフトのまとめて登録・よく使う時間・年間の給料【STEP 10-2】
+ * ============================================================= */
+.form-link-btn {
+  min-height: 40px;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pattern-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pattern-item {
+  padding: 8px 0;
+}
+
+.pattern-item + .pattern-item {
+  border-top: 0.5px solid var(--separator);
+}
+
+.pattern-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pattern-line + .pattern-line {
+  margin-top: 6px;
+}
+
+.pattern-line input,
+.pattern-line select {
+  min-width: 0;
+  min-height: 38px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--fill);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px; /* 16px以上にしてiPhoneでの自動拡大を防ぐ */
+}
+
+.pattern-line input[type="text"] {
+  flex: 1;
+}
+
+.pattern-line .mini-btn {
+  margin-left: auto;
+}
+
+.pattern-line input[type="time"] {
+  flex: 0 0 auto;
+}
+
+/* まとめて登録のカレンダー */
+.bulk-form .mini-cal {
+  padding: 12px 8px 8px;
+}
+
+.bulk-form .mini-cal .field-error,
+.bulk-picked {
+  padding: 0 8px;
+}
+
+.bulk-form .mini-cal .form-link-btn {
+  padding: 6px 8px;
+}
+
+.bulk-picked {
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.bulk-picked strong {
+  color: var(--text);
+}
+
+.mini-cell.is-blank {
+  cursor: default;
+  pointer-events: none;
+}
+
+.bulk-cell.is-picked,
+.bulk-cell.is-picked:hover {
+  background: var(--accent);
+}
+
+.bulk-cell.is-picked .mini-day {
+  background: transparent;
+  color: #fff;
+  font-weight: 700;
+}
+
+.bulk-cell.is-picked .mini-dot {
+  box-shadow: 0 0 0 1px #fff;
+}
+
+/* 時間が重なって登録しない日 */
+.bulk-cell.is-conflict,
+.bulk-cell.is-conflict:hover {
+  background: var(--fill);
+  box-shadow: inset 0 0 0 2px var(--danger);
+}
+
+.bulk-cell.is-conflict .mini-day {
+  color: var(--danger);
+  text-decoration: line-through;
+}
+
+.bulk-warning {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--danger);
+}
+
+.cal-bulk {
+  margin: 10px 4px 0;
+  font-size: 15px;
+}
+
+.cal-bulk a {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* 年間の給料 */
+.pay-summary {
+  margin-top: 12px;
+}
+
+.pay-summary .info-row > :last-child {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.pay-summary .budget-bar {
+  margin-top: 12px;
+}
+
+.pay-limit-text {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+  margin: 8px 0;
+  font-size: 14px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.pay-limit-text strong {
+  color: var(--text);
+}
+
+.pay-limit-text.is-over strong {
+  color: var(--expense);
+}
+
+.pay-hours {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 0.5px solid var(--separator);
+}
+
+.pay-hours-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pay-source {
+  display: block;
+  font-size: 11px;
+  color: var(--text-2);
+}
+
+.pay-table th:first-child {
+  padding-left: 16px;
+  text-align: left;
+}
+
+.pay-table td:last-child,
+.pay-table th:last-child {
+  padding-right: 16px;
+}
+
+/* ---------------- メモ・チェックリスト・予定のコピーと送信【STEP 10-4】 ---------------- */
+.header-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+/* せまい画面では、見出しの下にボタンを並べる */
+@media (max-width: 400px) {
+  .large-header.with-action:has(.header-actions) {
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+}
+
+.memo-add {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 10px 12px;
+}
+
+.memo-add input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  border-radius: 10px;
+  padding: 9px 12px;
+  background: var(--fill);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px; /* 16px未満だとiPhoneで画面が拡大されてしまう */
+}
+
+.memo-add .btn {
+  flex: 0 0 auto;
+  width: auto;
+  padding-inline: 18px;
+}
+
+.memo-item {
+  display: flex;
+  align-items: center;
+  padding-right: 14px;
+}
+
+.memo-item + .memo-item {
+  border-top: 0.5px solid var(--separator);
+}
+
+/* 押しやすいように、丸のまわりも押せる範囲にする */
+.memo-check {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  min-height: 52px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.memo-check::before {
+  content: "";
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--text-3);
+  border-radius: 50%;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.memo-check[aria-pressed="true"]::before {
+  content: "✓";
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.memo-link {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 11px 8px 11px 0;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.memo-link .row-title {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.memo-item.is-done .row-title {
+  color: var(--text-2);
+  text-decoration: line-through;
+}
+
+.memo-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.memo-done-head .group-heading {
+  margin: 0;
+  font-size: 15px;
+}
+
+.memo-to-plan {
+  margin-top: 16px;
+}
+
+/* 一覧の「☑ 2/5」 */
+.check-badge {
+  display: inline-block;
+  margin-right: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.check-badge.is-complete {
+  color: var(--income);
+}
+
+.check-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 0 6px;
+}
+
+.check-title {
+  font-size: 16px;
+}
+
+.check-count {
+  font-size: 14px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.check-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check-item {
+  display: flex;
+  align-items: center;
+  border-top: 0.5px solid var(--separator);
+}
+
+.check-box {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center start;
+  width: 34px;
+  min-height: 46px;
+  cursor: pointer;
+}
+
+.check-box input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.check-text {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  padding: 10px 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+
+.check-item:has(input:checked) .check-text {
+  color: var(--text-2);
+  text-decoration: line-through;
+}
+
+.check-remove {
+  flex: 0 0 auto;
+  width: 44px;
+  min-height: 44px;
+  margin-right: -14px; /* 「×」を右端にそろえる（押せる範囲は広いまま） */
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.check-add {
+  display: block;
+  margin: 4px 0 8px;
+}
+
+.check-add:disabled {
+  color: var(--text-2);
+}
+
+.check-card .field-error {
+  margin: 0 0 8px;
+}
+
+.check-note {
+  margin: 0 0 14px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+/* 予定のコピー・送る */
+.button-row.plan-tools {
+  margin-top: 0;
+}
+
+.copy-source {
+  margin-top: 12px;
+  padding: 12px 16px;
+}
+
+.copy-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.copy-sub {
+  margin: 2px 0 0;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+/* 同じ名前の予定がある日（選べるが、作る前に確認する） */
+.bulk-cell.is-same,
+.bulk-cell.is-same:hover {
+  box-shadow: inset 0 0 0 2px var(--danger);
+}
+
+.send-warning {
+  margin: 12px 4px 0;
 }
 
 /* 動きを減らす設定の端末では、アニメーションを止める */

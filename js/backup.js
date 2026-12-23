@@ -17,7 +17,7 @@
 //
 // 【ファイルの形】
 //   { format: 'my-money-backup', formatVersion: 1, app: 'My Money', kind: 'all',
-//     dbVersion: 8, exportedAt: '2026-12-08T06:30:00.000Z',
+//     dbVersion: 9, exportedAt: '2026-12-08T06:30:00.000Z',
 //     counts: { transactions: 120, ... },   … 件数（読み込むときに、ファイルが途中で切れていないかの確認に使う）
 //     data: { transactions: [...], ... } }   … データそのもの（保存場所ごと）
 //
@@ -27,6 +27,10 @@
 //                     この端末にだけあるデータは消さない）
 //                     同じ名前の分類辞書・同じ締め分の引き落とし記録などが、別のIDですでにある場合は
 //                     「追加しない（スキップ）」にする（二重登録の防止）
+//
+// 【前のバージョンのファイル】
+//   保存場所が増える前に作ったファイル（dbVersion が小さいもの）には、新しい保存場所のデータがありません。
+//   そのときは「0件」として扱い、今までどおり復元できるようにします（STORE_SINCE）。
 //
 // 【定期設定の予定を二重に作らない】
 //   ・予定のIDは「rec:設定のID:発生日」の決まった形なので、復元しても同じ予定が2つできることはない。
@@ -62,6 +66,8 @@ export const STORE_LABELS = {
   shifts: 'シフト',
   budgets: '予算の設定',
   savingsGoals: '貯金目標',
+  simItems: 'お試し入力（貯金シミュレーション）',
+  memos: 'メモ・やること',
   dictionary: '分類辞書',
   categories: 'カテゴリー',
   planLabels: '予定のラベル',
@@ -72,6 +78,7 @@ export const STORE_LABELS = {
 export const STORE_ORDER = [
   'transactions',
   'plans',
+  'memos',
   'recurrings',
   'accounts',
   'snapshots',
@@ -81,12 +88,16 @@ export const STORE_ORDER = [
   'shifts',
   'budgets',
   'savingsGoals',
+  'simItems',
   'dictionary',
   'categories',
   'planLabels',
 ];
 
 const ALL_STORES = Object.values(STORES);
+
+/** バックアップ機能ができたあと（dbVersion 8 より後）に増えた保存場所と、増えたときの dbVersion */
+const STORE_SINCE = { [STORES.simItems]: 9, [STORES.memos]: 10 };
 
 /** バックアップの種類 */
 export const BACKUP_KINDS = [
@@ -119,8 +130,8 @@ export const BACKUP_KINDS = [
     label: 'カレンダー',
     icon: '📅',
     color: 'purple',
-    stores: [STORES.plans, STORES.transactions, STORES.recurrings, STORES.planLabels, STORES.shifts, STORES.jobs],
-    description: '予定・実績（家計簿の記録）・繰り返し設定・ラベル・シフトとバイト先',
+    stores: [STORES.plans, STORES.transactions, STORES.recurrings, STORES.planLabels, STORES.shifts, STORES.jobs, STORES.memos],
+    description: '予定・実績（家計簿の記録）・繰り返し設定・ラベル・シフトとバイト先・メモ',
   },
 ];
 
@@ -373,6 +384,16 @@ export function parseBackupText(text) {
   return backup;
 }
 
+/** 前のバージョンのファイルにはない保存場所を「0件」として補う（そのファイルが作られたあとに増えたものだけ） */
+function fillNewerStores(backup, kind) {
+  for (const name of kind.stores) {
+    if (backup.dbVersion < (STORE_SINCE[name] || 0) && backup.data[name] === undefined && backup.counts[name] === undefined) {
+      backup.data[name] = [];
+      backup.counts[name] = 0;
+    }
+  }
+}
+
 /** バックアップの中身を確かめる（おかしなところがあれば BackupError。1か所でもあれば復元しない） */
 export function validateBackup(backup) {
   const fail = (message) => {
@@ -389,6 +410,8 @@ export function validateBackup(backup) {
   if (!kind) fail('バックアップの種類が分かりません。');
   if (typeof backup.exportedAt !== 'string' || Number.isNaN(Date.parse(backup.exportedAt))) fail('ファイルの作成日時が正しくありません。');
   if (!isPlainObject(backup.data) || !isPlainObject(backup.counts)) fail('ファイルの中身が足りません。');
+
+  fillNewerStores(backup, kind);
 
   const extra = Object.keys(backup.data).filter((name) => !kind.stores.includes(name));
   if (extra.length) fail('この種類のバックアップには入っていないはずのデータが含まれています。');

@@ -16,7 +16,9 @@ import {
   findJob,
   formatHours,
   formatMinutes,
+  getActiveJobs,
   getJobs,
+  getShiftPatterns,
   listAllShifts,
   payRuleText,
   payrollFor,
@@ -25,6 +27,7 @@ import {
   sortShifts,
   unpaidPayrolls,
 } from '../jobs.js';
+import { getPayLimit, payYear } from '../payyear.js';
 import { listAllTransactions } from '../transactions.js';
 import {
   currentMonthKey,
@@ -38,6 +41,8 @@ import {
   todayString,
 } from '../utils.js';
 import { detailNavHTML, emptyState, iconBadge, ICONS } from './components.js';
+import { limitText } from './pay-year.js';
+import { patternText } from './shift-form.js';
 import { renderTransactionForm } from './transaction-form.js';
 
 const jobLink = (job, suffix = '') => `#/job/${encodeURIComponent(job.id)}${suffix}`;
@@ -98,7 +103,7 @@ export function shiftRow(shift, { showDate = true, today = todayString() } = {})
 export async function renderShifts(root, ctx) {
   let month = isValidMonthKey(ctx.params[0] || '') ? ctx.params[0] : currentMonthKey();
   const today = todayString();
-  const [allShifts, transactions] = await Promise.all([listAllShifts(), listAllTransactions()]);
+  const [allShifts, transactions, payLimit] = await Promise.all([listAllShifts(), listAllTransactions(), getPayLimit()]);
   const jobs = getJobs();
   const payrolls = buildPayrolls(allShifts, transactions, { today });
   const waiting = unpaidPayrolls(payrolls);
@@ -160,7 +165,13 @@ export async function renderShifts(root, ctx) {
           <ul class="list card">
             ${shifts.map((s) => shiftRow(s, { today })).join('')}
             <li><a class="row add-row" href="#/shift/new"><span class="add-plus" aria-hidden="true">＋</span>シフトを追加</a></li>
+            ${getActiveJobs().length ? `<li><a class="row add-row" href="#/shift/bulk/${month}"><span class="add-plus" aria-hidden="true">＋</span>シフトをまとめて登録</a></li>` : ''}
           </ul>
+        </section>
+
+        <section>
+          <div class="section-head"><h2>年間の給料</h2></div>
+          <ul class="list card">${payYearRow(month.slice(0, 4))}</ul>
         </section>
       `
       }
@@ -180,6 +191,24 @@ export async function renderShifts(root, ctx) {
         draw();
       }),
     );
+  }
+
+  /** 年間の合計の行（表示している月の年。給料日で分ける） */
+  function payYearRow(year) {
+    const report = payYear(allShifts, transactions, year, payLimit, today);
+    const sub = report.limit ? limitText(report) : '合計と、上限まであといくらかを見る';
+    return `
+      <li>
+        <a class="row" href="#/pay-year/${year}">
+          ${iconBadge({ icon: '📅', color: 'indigo' })}
+          <span class="row-main">
+            <span class="row-title">${year}年に受け取る給料</span>
+            <span class="row-sub">${report.limit && report.remaining < 0 ? '<span class="badge tone-red">上限超過</span>' : ''}${escapeHTML(sub)}</span>
+          </span>
+          <span class="row-amount is-muted">${formatYen(report.total)}</span>
+          <span class="row-chevron" aria-hidden="true">${ICONS.chevronRight}</span>
+        </a>
+      </li>`;
   }
 
   draw();
@@ -230,9 +259,15 @@ export async function renderJobDetail(root, ctx) {
       </div>
     </header>
 
-    <div class="button-row one">
+    <div class="button-row ${job.archived ? 'one' : ''}">
       <a class="btn btn-secondary btn-small" href="#/shift/new">シフトを追加</a>
+      ${job.archived ? '' : `<a class="btn btn-secondary btn-small" href="#/shift/bulk/${today.slice(0, 7)}/${encodeURIComponent(job.id)}">まとめて登録</a>`}
     </div>
+    <p class="list-caption">よく使う時間：${
+      getShiftPatterns(job).length
+        ? escapeHTML(getShiftPatterns(job).map((p) => `${p.name} ${patternText(p)}`).join('、'))
+        : `登録すると、押すだけで時間が入ります（右上の「編集」から）`
+    }</p>
 
     <section>
       <div class="section-head"><h2>締め分ごとの給料</h2></div>
