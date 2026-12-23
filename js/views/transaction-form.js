@@ -11,6 +11,8 @@
 //   ・カテゴリーをまだ選んでいなければ、辞書の分類を自動で選びます（自分で選んだカテゴリーは変えません）
 //   ・辞書にない名前は「未登録」と表示し、保存するときに選んだカテゴリーで辞書に登録します（チェックで選べる）
 //   ・辞書は「提案」するだけで、記録の保存のしかた（金額・残高・収支）は今までと同じです
+//
+// 【テンキー入力】金額は、画面の下に出るテンキーで入力します（足し算ができ、合計が金額になる。amount-pad.js）。
 // =============================================================
 
 import { categoriesOfType, categoryLabel, findCategory } from '../categories.js';
@@ -37,6 +39,7 @@ import {
   parseAmountInput,
   todayString,
 } from '../utils.js';
+import { setupAmountPad } from './amount-pad.js';
 import { cardHintText, cardOptionsHTML, defaultCardId } from './card-common.js';
 import { categoryIcon } from './components.js';
 import {
@@ -530,7 +533,7 @@ export async function renderTransactionForm(root, ctx) {
     updateCardHint();
   });
 
-  setupAmountInput(els.amount, () => errorsUI.clear('amount'));
+  const amountPad = setupAmountPad(els.amount, { form, onChange: () => errorsUI.clear('amount') }); // 足し算のできるテンキー
   if (els.gross) setupAmountInput(els.gross, () => errorsUI.clear('grossPay'));
   preventEnterSubmit(form);
   guardUnsavedChanges(ctx, form, isDirty);
@@ -539,6 +542,7 @@ export async function renderTransactionForm(root, ctx) {
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (saving) return; // 二重保存の防止
+    amountPad.close();
     errorsUI.clearAll();
 
     const input = {

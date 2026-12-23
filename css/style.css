@@ -4795,6 +4795,113 @@ button.backup-row {
   margin: 0 -16px;
 }
 
+/* =============================================================
+ * テンキー入力（支出・収入の金額。足し算ができる）
+ * ============================================================= */
+
+/* 金額の下に出す、足し算の式 */
+.amount-formula {
+  max-height: 4.2em;
+  margin: 2px 0 4px;
+  overflow-y: auto;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.amount-pad {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  padding: 8px 8px calc(env(safe-area-inset-bottom) + 8px);
+  background: var(--bar-bg);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-top: 0.5px solid var(--separator);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.amount-pad-keys {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  max-width: 420px;
+  margin: 0 auto;
+}
+
+.pad-key {
+  min-height: 52px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  touch-action: manipulation; /* 続けて押しても、画面が拡大されないように */
+  -webkit-touch-callout: none;
+}
+
+.pad-key:active {
+  background: var(--card-pressed);
+}
+
+.pad-key.is-sub {
+  background: var(--fill);
+  font-size: 20px;
+}
+
+.pad-key.is-plus {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+@media (prefers-color-scheme: dark) {
+  .pad-key.is-plus {
+    color: var(--text); /* 灰色のキーに青い文字は読みにくいので、白にする */
+  }
+}
+
+.pad-key.is-done {
+  grid-column: span 2;
+  background: var(--accent);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.pad-key.is-done:active {
+  opacity: 0.8;
+}
+
+/* スマホを横向きにしたとき：キーを低くして、金額が見えるようにする */
+@media (max-height: 480px) {
+  .pad-key {
+    min-height: 36px;
+    font-size: 19px;
+  }
+
+  .amount-pad {
+    padding-top: 6px;
+    padding-bottom: calc(env(safe-area-inset-bottom) + 4px);
+  }
+
+  .amount-pad-keys {
+    gap: 4px;
+  }
+}
+
+/* テンキーが出ている間は、下のほうの項目もテンキーの上まで動かせるようにする */
+.tx-form.has-amount-pad {
+  padding-bottom: calc(env(safe-area-inset-bottom) + 260px);
+}
+
 /* 動きを減らす設定の端末では、アニメーションを止める */
 @media (prefers-reduced-motion: reduce) {
   *,

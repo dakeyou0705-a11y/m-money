@@ -19,11 +19,11 @@
 //
 // ・APP_FILES に書いたファイルは、最初に開いたときにまとめて保存します（約1.4MB）。
 //   ファイルを増やしたら APP_FILES に足し、VERSION を変えてください。
-//   アプリを直したときも VERSION を変えると、直したファイルをまとめて保存し直します（9-3.2：選んだ日付で記録・来月末の見込み）。
+//   アプリを直したときも VERSION を変えると、直したファイルをまとめて保存し直します（10-0：足し算のできるテンキー）。
 // ・vendor/tesseract/ のファイルを入れ替えたときは、OCR_CACHE の番号を変えてください。
 // =============================================================
 
-const VERSION = '9-3.2';
+const VERSION = '10-0';
 const APP_CACHE = `my-money-app-${VERSION}`;
 const OCR_CACHE = 'my-money-ocr-1';
 const NETWORK_TIMEOUT_MS = 4000; // これより返事が遅ければ、保存しておいたものを使う
@@ -71,6 +71,7 @@ const APP_FILES = [
   'js/utils.js',
   'js/views/account-detail.js',
   'js/views/account-form.js',
+  'js/views/amount-pad.js',
   'js/views/analysis.js',
   'js/views/assets.js',
   'js/views/backup.js',
