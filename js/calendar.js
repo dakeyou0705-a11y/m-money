@@ -8,8 +8,12 @@
 //   ・返金・立替金回収は収入とは別に集計する（収支には含める）。
 //   ・シフト・カードの引き落とし予定・給料日（見込み）も表示するが、合計には含めない。
 //   ・何日も続く予定（旅行など）は、続く日すべてに表示する。同じ日の予定は時刻の順に並べる【STEP 7】
+//
+// 週のはじまり【STEP 14】：日曜日か月曜日を選べる（meta の 'calendarWeekStart' に保存。最初は日曜日）
 // =============================================================
 
+import { getMeta, setMeta } from './db.js';
+import { holidayName } from './holidays.js';
 import { summarize } from './transactions.js';
 import { buildStatements, unpaidStatements } from './cards.js';
 import { buildPayrolls, unpaidPayrolls } from './jobs.js';
@@ -20,10 +24,43 @@ export { addDays }; // 日付を n 日ずらす（utils.js にあるものを、
 
 export const WEEKDAY_LABELS = ['日', '月', '火', '水', '木', '金', '土'];
 
-/** その日を含む週の日曜日 */
+/* ---------------- 週のはじまり【STEP 14】 ---------------- */
+
+const WEEK_START_KEY = 'calendarWeekStart';
+let weekStart = 0; // 0 = 日曜日はじまり ／ 1 = 月曜日はじまり
+
+/** 保存してある設定を読み込む（アプリの起動時に1回） */
+export async function loadWeekStart() {
+  weekStart = (await getMeta(WEEK_START_KEY)) === 1 ? 1 : 0;
+}
+
+export const getWeekStart = () => weekStart;
+
+/** 週のはじまりを変えて保存する（保存できたときだけ変わる） */
+export async function saveWeekStart(value) {
+  const next = Number(value) === 1 ? 1 : 0;
+  await setMeta(WEEK_START_KEY, next);
+  weekStart = next;
+}
+
+/** 日曜日と祝日は赤、土曜日は青（祝日の土曜日は赤）にするための印 */
+export function dayColorClass(dateText) {
+  const weekday = weekdayOf(dateText);
+  if (weekday === 0 || holidayName(dateText)) return 'is-sun';
+  return weekday === 6 ? 'is-sat' : '';
+}
+
+/** カレンダーの上の曜日の並び（週のはじまりから順に） */
+export function weekdayHeadHTML() {
+  return Array.from({ length: 7 }, (_, i) => (weekStart + i) % 7)
+    .map((w) => `<span class="${w === 0 ? 'is-sun' : w === 6 ? 'is-sat' : ''}">${WEEKDAY_LABELS[w]}</span>`)
+    .join('');
+}
+
+/** その日を含む週の最初の日（日曜日か月曜日） */
 export function startOfWeek(dateText) {
   const d = parseDateString(dateText);
-  d.setDate(d.getDate() - d.getDay());
+  d.setDate(d.getDate() - ((d.getDay() - weekStart + 7) % 7));
   return toDateString(d);
 }
 
@@ -33,7 +70,7 @@ export const monthKeyOf = (dateText) => dateText.slice(0, 7);
 /** 曜日（0 = 日曜日 〜 6 = 土曜日） */
 export const weekdayOf = (dateText) => parseDateString(dateText).getDay();
 
-/** その日を含む週（日曜日〜土曜日）の7日分 */
+/** その日を含む週の7日分（週のはじまりから） */
 export function weekDates(dateText) {
   const start = startOfWeek(dateText);
   return Array.from({ length: 7 }, (_, i) => addDays(start, i));
@@ -41,7 +78,7 @@ export function weekDates(dateText) {
 
 /**
  * 月表示のマス目（週ごとの日付の並び）
- * 1日を含む週の日曜日から始め、月末を含む週の土曜日まで（4〜6週）
+ * 1日を含む週の最初の日から、月末を含む週の最後の日まで（4〜6週）
  */
 export function monthGrid(monthKey) {
   const weeks = [];

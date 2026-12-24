@@ -9,14 +9,14 @@
 //   このアプリは通信しません。共有メニューで選んだアプリに、画面に見えている文章だけを渡します。
 // =============================================================
 
-import { WEEKDAY_LABELS, monthGrid, monthKeyOf, weekdayOf } from '../calendar.js';
+import { dayColorClass, monthGrid, monthKeyOf, weekdayHeadHTML } from '../calendar.js';
+import { holidayName } from '../holidays.js';
 import { MAX_COPY_DATES, copyPlan, findPrivateWords, getPlan, hasSamePlan, listAllPlans, planDates, planShareParts, planTimeText } from '../plans.js';
 import { alertDialog, chooseDialog, showToast } from '../ui.js';
 import { escapeHTML, formatDateLabel, formatMonthLabel, formatShortDate, shiftMonth, todayString } from '../utils.js';
 import { ICONS, planColor } from './components.js';
 import { createErrorHelpers, formNavHTML, guardUnsavedChanges, notFoundTemplate, preventEnterSubmit, setBusy } from './form-common.js';
 
-const weekendClass = (weekday) => (weekday === 0 ? 'is-sun' : weekday === 6 ? 'is-sat' : '');
 const datesText = (dates) => dates.map((d) => formatShortDate(d)).join('、');
 
 /** 予定が見つからないとき */
@@ -62,7 +62,7 @@ export async function renderPlanCopy(root, ctx) {
         <button type="button" class="icon-btn" data-action="next" aria-label="次の月へ">${ICONS.chevronRight}</button>
       </div>
       <div class="mini-cal-weekdays" aria-hidden="true">
-        ${WEEKDAY_LABELS.map((w, i) => `<span class="${weekendClass(i)}">${w}</span>`).join('')}
+        ${weekdayHeadHTML()}
       </div>
       <div class="mini-cal-grid">
         ${monthGrid(month)
@@ -76,7 +76,7 @@ export async function renderPlanCopy(root, ctx) {
   function cellHTML(date) {
     const dots = (plansByDate.get(date) || []).slice(0, 3).map((p) => `<i class="mini-dot tint" data-color="${escapeHTML(planColor(p))}"></i>`);
     return `
-      <button type="button" class="mini-cell bulk-cell ${weekendClass(weekdayOf(date))} ${date === today ? 'is-today' : ''}" data-date="${date}">
+      <button type="button" class="mini-cell bulk-cell ${dayColorClass(date)} ${date === today ? 'is-today' : ''}" data-date="${date}">
         <span class="mini-day">${Number(date.slice(8))}</span>
         <span class="mini-dots">${dots.join('')}</span>
       </button>`;
@@ -91,7 +91,7 @@ export async function renderPlanCopy(root, ctx) {
       cell.classList.toggle('is-picked', on);
       cell.classList.toggle('is-same', same);
       cell.setAttribute('aria-pressed', String(on));
-      cell.setAttribute('aria-label', [formatDateLabel(date), count ? `予定${count}件` : '', same ? '同じ名前の予定があります' : ''].filter(Boolean).join('、'));
+      cell.setAttribute('aria-label', [formatDateLabel(date), holidayName(date), count ? `予定${count}件` : '', same ? '同じ名前の予定があります' : ''].filter(Boolean).join('、'));
     });
   }
 

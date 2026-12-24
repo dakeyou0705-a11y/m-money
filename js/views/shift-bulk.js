@@ -10,7 +10,8 @@
 // ・昇給・特別時給を登録しているときは、それぞれの日の時給で登録します（時給を打ち込んだときは、全部の日がその時給）【STEP 13】。
 // =============================================================
 
-import { WEEKDAY_LABELS, monthGrid, monthKeyOf, weekdayOf } from '../calendar.js';
+import { dayColorClass, monthGrid, monthKeyOf, weekdayHeadHTML } from '../calendar.js';
+import { holidayName } from '../holidays.js';
 import { findJob, findOverlap, formatHours, getActiveJobs, jobName, listAllShifts, payDateFor, periodMonthFor, saveShiftsTogether, shiftPay, wageOn } from '../jobs.js';
 import { listSimItems, simItemMonths, simItemTitle } from '../simulation.js';
 import { alertDialog, showToast } from '../ui.js';
@@ -19,7 +20,6 @@ import { ICONS } from './components.js';
 import { createErrorHelpers, formNavHTML, guardUnsavedChanges, preventEnterSubmit, setBusy } from './form-common.js';
 import { jobPillsCardHTML, renderNoJobs, setupShiftFields, shiftFieldRowsHTML } from './shift-form.js';
 
-const weekendClass = (weekday) => (weekday === 0 ? 'is-sun' : weekday === 6 ? 'is-sat' : '');
 
 export async function renderShiftBulk(root, ctx) {
   const jobs = getActiveJobs();
@@ -60,7 +60,7 @@ export async function renderShiftBulk(root, ctx) {
         <button type="button" class="icon-btn" data-action="next" aria-label="次の月へ">${ICONS.chevronRight}</button>
       </div>
       <div class="mini-cal-weekdays" aria-hidden="true">
-        ${WEEKDAY_LABELS.map((w, i) => `<span class="${weekendClass(i)}">${w}</span>`).join('')}
+        ${weekdayHeadHTML()}
       </div>
       <div class="mini-cal-grid">
         ${monthGrid(month)
@@ -74,7 +74,7 @@ export async function renderShiftBulk(root, ctx) {
   function cellHTML(date) {
     const dots = (shiftsByDate.get(date) || []).slice(0, 3).map((s) => `<i class="mini-dot tint" data-color="${escapeHTML(findJob(s.jobId)?.color || 'gray')}"></i>`);
     return `
-      <button type="button" class="mini-cell bulk-cell ${weekendClass(weekdayOf(date))} ${date === today ? 'is-today' : ''}" data-date="${date}">
+      <button type="button" class="mini-cell bulk-cell ${dayColorClass(date)} ${date === today ? 'is-today' : ''}" data-date="${date}">
         <span class="mini-day">${Number(date.slice(8))}</span>
         <span class="mini-dots">${dots.join('')}</span>
       </button>`;
@@ -93,7 +93,7 @@ export async function renderShiftBulk(root, ctx) {
       const count = (shiftsByDate.get(date) || []).length;
       cell.setAttribute(
         'aria-label',
-        [formatDateLabel(date), count ? `登録済みのシフト${count}件` : '', conflict ? '時間が重なるため登録しません' : ''].filter(Boolean).join('、'),
+        [formatDateLabel(date), holidayName(date), count ? `登録済みのシフト${count}件` : '', conflict ? '時間が重なるため登録しません' : ''].filter(Boolean).join('、'),
       );
     });
   }

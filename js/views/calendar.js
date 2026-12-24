@@ -1,7 +1,7 @@
 // =============================================================
 // calendar.js（画面）: カレンダー  #/calendar[/<month|week|day>[/<日付>]]
 //
-// ・月表示（最初の表示）／週表示／日表示 を切り替えられます（週は日曜日はじまり）。
+// ・月表示（最初の表示）／週表示／日表示 を切り替えられます。
 // ・家計簿の記録（実績）は自動でカレンダーに表示されます。
 //     収入 … 緑　／　支出 … 赤　／　振替・投資 … 青い点　／　予定（まだ実績にしていないもの）… 紫の点
 //     シフト … 働く時間（「9-14」など）をバイト先の色で【STEP 10-3】
@@ -22,25 +22,31 @@
 //
 // 【STEP 10-4】日付なしの「メモ・やること」を、上の「📝 メモ」から開けます（数字は、まだのものの件数）。
 //
+// 【STEP 14】祝日は、日付を赤くして名前を表示します（計算は holidays.js）。
+//   週のはじまりを、日曜日・月曜日から選べます（端末に覚えておく。合計の計算では、週表示の「この週」の範囲だけが変わります）。
+//
 // 表示の切り替え（月の移動・日付の選択など）では、画面を作り直さず、
 // URL だけを書き換えます。入力画面から戻ったときに、同じ表示に戻るようにするためです。
 // =============================================================
 
 import {
-  WEEKDAY_LABELS,
   addDays,
   buildDayMap,
   buildUpcoming,
   compactAmount,
+  dayColorClass,
   emptyDay,
+  getWeekStart,
   lastDayOfMonth,
   monthGrid,
   monthKeyOf,
+  saveWeekStart,
   sumOpenPlans,
   summarizeRange,
   weekDates,
-  weekdayOf,
+  weekdayHeadHTML,
 } from '../calendar.js';
+import { holidayName } from '../holidays.js';
 import { isTransferLike, listAllTransactions } from '../transactions.js';
 import { showToast } from '../ui.js';
 import { listAllPlans } from '../plans.js';
@@ -160,7 +166,7 @@ export async function renderCalendar(root, ctx) {
   };
 
   /** 表示を今の state に合わせて作り直す */
-  function update({ focusDate = false, focusFilter = '' } = {}) {
+  function update({ focusDate = false, focusFilter = '', focusWeekStart = false } = {}) {
     // URL を書き換える（「戻る」の履歴は増やさない）。別の画面へ移動中なら書き換えない
     if (location.hash.startsWith('#/calendar')) {
       history.replaceState(history.state, '', `#/calendar/${state.mode}/${state.date}`);
@@ -188,12 +194,14 @@ export async function renderCalendar(root, ctx) {
       els.label.textContent = `${year !== today.slice(0, 4) ? `${year}年 ` : ''}${monthDay(dates[0])}〜${monthDay(dates[6])}`;
       els.body.innerHTML = weekHTML(dates);
     } else {
-      els.label.textContent = formatDateLabel(state.date, { withYear: state.date.slice(0, 4) !== today.slice(0, 4) });
+      const holiday = holidayName(state.date);
+      els.label.innerHTML = `${escapeHTML(formatDateLabel(state.date, { withYear: state.date.slice(0, 4) !== today.slice(0, 4) }))}${holiday ? `<small class="holiday-name">${escapeHTML(holiday)}</small>` : ''}`;
       els.body.innerHTML = filterHTML() + dayDetailHTML(dayOf(state.date), { withHeading: false });
     }
 
     if (focusDate) els.body.querySelector(`.cal-cell[data-date="${state.date}"]`)?.focus({ preventScroll: true });
     if (focusFilter) els.body.querySelector(`[data-filter="${focusFilter}"]`)?.focus({ preventScroll: true });
+    if (focusWeekStart) els.body.querySelector('[data-week-start][aria-pressed="true"]')?.focus({ preventScroll: true });
   }
 
   // ---------- 月表示 ----------
@@ -207,18 +215,20 @@ export async function renderCalendar(root, ctx) {
     return `
       <div class="cal card">
         <div class="cal-weekdays" aria-hidden="true">
-          ${WEEKDAY_LABELS.map((w, i) => `<span class="${weekendClass(i)}">${w}</span>`).join('')}
+          ${weekdayHeadHTML()}
         </div>
         <div class="cal-grid">
           ${monthGrid(monthKey)
-            .flat()
-            .map((date) => cellHTML(date, monthKey))
+            .map((week) => {
+              const withHoliday = week.some((date) => holidayName(date)); // 祝日がある週は、どの日も名前の1行分をあけて、続く予定の高さをそろえる
+              return week.map((date) => cellHTML(date, monthKey, withHoliday)).join('');
+            })
             .join('')}
         </div>
       </div>
       ${filterHTML()}
       <p class="list-caption cal-tip">選んでいる日付をもう一度押すと、${addKindsText()}を選んで追加できます。予定の名前${canAddShift() ? 'やシフトの時間' : ''}を押すと編集画面が開きます（パソコンはダブルクリックでも同じです）。</p>
-      ${canAddShift() ? `<p class="cal-bulk"><a href="#/shift/bulk/${monthKey}">🕘 シフトをまとめて登録</a></p>` : ''}
+      ${optionsHTML(canAddShift() ? `<a href="#/shift/bulk/${monthKey}">🕘 シフトをまとめて登録</a>` : '')}
       ${summaryStripHTML(total, `${formatMonthLabel(monthKey)}の合計`)}
       ${totalsCaptionHTML(total, openPlans)}
       ${dayDetailHTML(dayOf(state.date), { withHeading: true })}`;
@@ -239,8 +249,20 @@ export async function renderCalendar(root, ctx) {
       }</p>`;
   }
 
+  /** 週のはじまりの切り替え【STEP 14】（左側に link を置ける） */
+  function optionsHTML(link = '') {
+    return `
+      <div class="cal-options">
+        ${link}
+        <div class="week-start" role="group" aria-label="週のはじまり">
+          <span>週のはじまり</span>
+          ${WEEK_STARTS.map((w) => `<button type="button" data-week-start="${w.value}" aria-pressed="${w.value === getWeekStart()}" aria-label="${w.label}日">${w.label}</button>`).join('')}
+        </div>
+      </div>`;
+  }
+
   /** 月表示の1マス */
-  function cellHTML(date, monthKey) {
+  function cellHTML(date, monthKey, withHoliday) {
     const day = dayOf(date);
     const inflow = shown('cash') ? day.income + day.refund : 0; // 返金・立替金回収も「入ってきたお金」として緑で表示
     const expense = shown('cash') ? day.expense : 0;
@@ -249,7 +271,9 @@ export async function renderCalendar(root, ctx) {
     const shiftCount = day.shifts.length;
     const dueCount = day.dues.length + day.paydays.length;
 
-    const classes = ['cal-cell', weekendClass(weekdayOf(date))];
+    const holiday = holidayName(date);
+
+    const classes = ['cal-cell', dayColorClass(date)];
     if (monthKeyOf(date) !== monthKey) classes.push('is-other-month');
     if (date === today) classes.push('is-today');
     if (date === state.date) classes.push('is-selected');
@@ -257,6 +281,7 @@ export async function renderCalendar(root, ctx) {
     // 読み上げ用の説明（例：「12月7日（月）、収入 ¥3,000、支出 ¥1,280、予定 1件」）
     const label = [formatDateLabel(date)];
     if (date === today) label.unshift('今日');
+    if (holiday) label.push(holiday);
     if (inflow) label.push(`収入 ${formatYen(inflow)}`);
     if (expense) label.push(`支出 ${formatYen(expense)}`);
     if (hasTransfer) label.push('振替・投資あり');
@@ -269,6 +294,7 @@ export async function renderCalendar(root, ctx) {
     return `
       <button type="button" class="${classes.join(' ')}" data-date="${date}" aria-pressed="${date === state.date}" aria-label="${escapeHTML(label.join('、'))}">
         <span class="cal-day">${Number(date.slice(8))}</span>
+        ${withHoliday ? `<span class="cal-holiday ${holiday.length > 5 ? 'is-long' : ''}">${holidayCellHTML(holiday)}</span>` : ''}
         ${chipsHTML(day.openPlans, date, day.shifts)}
         ${inflow ? `<span class="cal-amt is-income">+${compactAmount(inflow)}</span>` : ''}
         ${expense ? `<span class="cal-amt is-expense">-${compactAmount(expense)}</span>` : ''}
@@ -287,6 +313,7 @@ export async function renderCalendar(root, ctx) {
     const openPlans = plans.filter((p) => p.date >= dates[0] && p.date <= dates[6] && p.status !== 'done');
     return `
       ${filterHTML()}
+      ${optionsHTML()}
       ${summaryStripHTML(total, 'この週の合計')}
       ${totalsCaptionHTML(total, openPlans)}
       ${dates.map((date) => weekDayHTML(dayOf(date))).join('')}`;
@@ -298,9 +325,9 @@ export async function renderCalendar(root, ctx) {
     const isEmpty = isEmptyDay(day);
     return `
       <section class="week-day ${day.date === today ? 'is-today' : ''}">
-        <button type="button" class="week-day-head ${weekendClass(weekdayOf(day.date))}" data-goto-day="${day.date}"
-                aria-label="${escapeHTML(formatDateLabel(day.date))}を日表示で開く">
-          <span class="week-day-label">${escapeHTML(formatDayHeading(day.date))}</span>
+        <button type="button" class="week-day-head ${dayColorClass(day.date)}" data-goto-day="${day.date}"
+                aria-label="${escapeHTML([formatDateLabel(day.date), holidayName(day.date)].filter(Boolean).join('、'))}を日表示で開く">
+          <span class="week-day-label">${escapeHTML(formatDayHeading(day.date))}${holidayTagHTML(day.date)}</span>
           <span class="week-day-amounts">
             ${inflow ? `<span class="is-income">${formatYen(inflow, { sign: true })}</span>` : ''}
             ${expense ? `<span class="is-expense">${formatYen(-expense)}</span>` : ''}
@@ -333,7 +360,7 @@ export async function renderCalendar(root, ctx) {
         ${
           withHeading
             ? `<div class="section-head">
-                 <h2 id="${headingId}">${escapeHTML(formatDayHeading(day.date))}</h2>
+                 <h2 id="${headingId}">${escapeHTML(formatDayHeading(day.date))}${holidayTagHTML(day.date)}</h2>
                  <button type="button" class="text-btn" data-goto-day="${day.date}">日表示</button>
                </div>`
             : ''
@@ -420,6 +447,12 @@ export async function renderCalendar(root, ctx) {
       openAddForm(add.dataset.add, add.dataset.date);
       return;
     }
+    // 週のはじまり【STEP 14】
+    const weekStart = event.target.closest('[data-week-start]')?.dataset.weekStart;
+    if (weekStart !== undefined) {
+      if (Number(weekStart) !== getWeekStart()) changeWeekStart(Number(weekStart));
+      return;
+    }
     // 表示するものの選択【STEP 10-3】
     const filter = event.target.closest('[data-filter]')?.dataset.filter;
     if (filter) {
@@ -431,6 +464,17 @@ export async function renderCalendar(root, ctx) {
       changeHidden(FILTERS[0].id);
     }
   });
+
+  /** 週のはじまりを変えて、覚えておく */
+  async function changeWeekStart(value) {
+    try {
+      await saveWeekStart(value);
+      update({ focusWeekStart: true });
+    } catch (error) {
+      console.error(error);
+      showToast(`週のはじまりを保存できませんでした：${error.message}`, { type: 'error' });
+    }
+  }
 
   /** 表示を変えて、選んだ内容を覚えておく */
   function changeHidden(focusFilter) {
@@ -449,6 +493,10 @@ export async function renderCalendar(root, ctx) {
 const PLAN_CHIP_COUNT = 2; // 1マスに名前を表示する予定の数
 const CHIP_COUNT = 3; // 1マスに表示する、予定の名前とシフトの時間の合計の数
 const HIDDEN_TEXT = '表示しているものはありません（隠しているものがあります）';
+const WEEK_STARTS = [
+  { value: 0, label: '日曜' },
+  { value: 1, label: '月曜' },
+];
 const ADD_BUTTONS = [
   { kind: 'expense', label: '支出' },
   { kind: 'income', label: '収入' },
@@ -507,11 +555,13 @@ function monthDay(date) {
   return `${Number(date.slice(5, 7))}/${Number(date.slice(8))}`;
 }
 
-/** 日曜日・土曜日の色分け用 */
-function weekendClass(weekday) {
-  if (weekday === 0) return 'is-sun';
-  if (weekday === 6) return 'is-sat';
-  return '';
+/** マスの中の祝日の名前。入りきらないときは「勤労感謝｜の日」のように、きりのよいところで折り返す【STEP 14】 */
+const holidayCellHTML = (name) => escapeHTML(name).replace(/(?=(の日|休日|記念日|誕生日|正殿の儀)$)/, '<wbr>');
+
+/** 日付の横に付ける、祝日の名前【STEP 14】 */
+function holidayTagHTML(date) {
+  const name = holidayName(date);
+  return name ? ` <span class="holiday-name">${escapeHTML(name)}</span>` : '';
 }
 
 /** 収入・支出・収支の3つ並び（実績だけの合計） */

@@ -55,6 +55,7 @@ import { openDB, requestPersistentStorage } from './db.js';
 import { ensureDefaultCategories, loadCategories } from './categories.js';
 import { loadAssets } from './assets.js';
 import { loadCards } from './cards.js';
+import { loadWeekStart } from './calendar.js';
 import { loadJobs } from './jobs.js';
 import { loadRecurrings, runDailyRecurringTasks } from './recurrings.js';
 import { loadDictionary } from './dictionary.js';
@@ -401,7 +402,7 @@ async function start() {
     await loadCategories();
     await loadAssets();
     await ensureDefaultLabels(); // 予定のラベル：初めて開いたときだけ、最初のラベルを用意する【STEP 7】
-    await Promise.all([loadCards(), loadJobs(), loadRecurrings(), loadDictionary(), loadLabels(), loadBudgets(), loadGoals()]);
+    await Promise.all([loadCards(), loadJobs(), loadRecurrings(), loadDictionary(), loadLabels(), loadBudgets(), loadGoals(), loadWeekStart()]);
   } catch (error) {
     console.error(error);
     appEl.innerHTML = errorTemplate(

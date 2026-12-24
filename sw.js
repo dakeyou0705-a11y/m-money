@@ -19,11 +19,11 @@
 //
 // ・APP_FILES に書いたファイルは、最初に開いたときにまとめて保存します（約1.4MB）。
 //   ファイルを増やしたら APP_FILES に足し、VERSION を変えてください。
-//   アプリを直したときも VERSION を変えると、直したファイルをまとめて保存し直します（13：昇給・特別時給、ホームと資産の整理、画面をコンパクトに）。
+//   アプリを直したときも VERSION を変えると、直したファイルをまとめて保存し直します（14：祝日の表示、週のはじまりの設定）。
 // ・vendor/tesseract/ のファイルを入れ替えたときは、OCR_CACHE の番号を変えてください。
 // =============================================================
 
-const VERSION = '13';
+const VERSION = '14';
 const APP_CACHE = `my-money-app-${VERSION}`;
 const OCR_CACHE = 'my-money-ocr-1';
 const NETWORK_TIMEOUT_MS = 4000; // これより返事が遅ければ、保存しておいたものを使う
@@ -56,6 +56,7 @@ const APP_FILES = [
   'js/dictionary.js',
   'js/goalmoney.js',
   'js/goals.js',
+  'js/holidays.js',
   'js/imagesave.js',
   'js/jobs.js',
   'js/labels.js',
