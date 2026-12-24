@@ -15,7 +15,7 @@ import { splitSummary } from '../goalmoney.js';
 import { getGoals, goalProgress } from '../goals.js';
 import { addDays, buildUpcoming } from '../calendar.js';
 import { listAllShifts } from '../jobs.js';
-import { isOverdue, listAllPlans } from '../plans.js';
+import { isOverdue, listAllPlans, planEndDate } from '../plans.js';
 import { listAllTransactions, listTransactionsInMonth, summarize } from '../transactions.js';
 import { currentMonthKey, dayOfMonth, formatDateLabel, formatMonthLabel, formatYen, todayString } from '../utils.js';
 import { totalCardHTML } from './assets.js';
@@ -49,7 +49,7 @@ export async function renderHome(root, ctx) {
   const openPlans = plans.filter((p) => p.status !== 'done');
   const overdue = openPlans.filter((p) => isOverdue(p, today)).sort(byDate);
   const horizon = addDays(today, PLAN_DAYS_AHEAD);
-  const upcoming = openPlans.filter((p) => p.date >= today && p.date <= horizon).sort(byDate);
+  const upcoming = openPlans.filter((p) => planEndDate(p) >= today && p.date <= horizon).sort(byDate); // 何日も続く予定は、最終日まで表示する【STEP 12-2】
   const shownPlans = [...overdue, ...upcoming].slice(0, PLAN_COUNT);
   const hiddenPlanCount = overdue.length + upcoming.length - shownPlans.length;
 

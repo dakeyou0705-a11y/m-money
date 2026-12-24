@@ -25,7 +25,7 @@ import { buildStatements, dueDateFor, findCard, statementMonthFor, unpaidStateme
 import { findCategory } from './categories.js';
 import { getGoals, savingsFromAssets } from './goals.js';
 import { buildPayrolls, listAllShifts, unpaidPayrolls } from './jobs.js';
-import { listAllPlans } from './plans.js';
+import { isOverdue, listAllPlans } from './plans.js';
 import { listAllTransactions, summarize } from './transactions.js';
 import { dayOfMonth, shiftMonth, todayString } from './utils.js';
 
@@ -204,7 +204,7 @@ export function nextMonthForecast(data, today = todayString()) {
     const card = plan.kind === 'expense' && plan.paymentMethod === 'credit' ? findCard(plan.cardId) : null;
     const when = card ? dueDateFor(card, statementMonthFor(card, plan.date)) : plan.date; // カード払いは引き落とし日
     if (when > date) continue;
-    items.push({ type: 'plan', date: when, amount: plan.kind === 'income' ? plan.amount : -plan.amount, overdue: plan.date < today, plan });
+    items.push({ type: 'plan', date: when, amount: plan.kind === 'income' ? plan.amount : -plan.amount, overdue: isOverdue(plan, today), plan });
   }
 
   // カードの引き落とし予定（カードの画面と同じ計算）

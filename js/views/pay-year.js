@@ -13,7 +13,7 @@ import { listAllTransactions } from '../transactions.js';
 import { showToast } from '../ui.js';
 import { escapeHTML, formatAmountInput, formatDateLabel, formatYen, parseAmountInput, todayString } from '../utils.js';
 import { ICONS, detailNavHTML, iconBadge } from './components.js';
-import { setupAmountPad, syncPad } from './amount-pad.js';
+import { amountPadError, setupAmountPad, syncPad } from './amount-pad.js';
 
 const monthNumber = (key) => Number(key.slice(5));
 const WARN_RATIO = 0.8; // 上限の80%から色を変える（予算と同じ）
@@ -121,15 +121,23 @@ export async function renderPayYear(root, ctx) {
     update();
   }
 
-  const readAmount = (input) => (input.value.trim() ? parseAmountInput(input.value) || null : null);
-  [els.limit, els.extra].forEach((input) => {
+  /** 金額を変えたら保存する（空欄・0円は「なし」）。toChanges：金額 → 保存する内容 */
+  const saveOnChange = (input, toChanges) => {
     setupAmountPad(input, { form: root });
     input.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' && !event.isComposing) input.blur(); // Enterで決定（change が動く）
     });
-  });
-  els.limit.addEventListener('change', () => change({ amount: readAmount(els.limit) }));
-  els.extra.addEventListener('change', () => change({ extra: { [year]: readAmount(els.extra) } }));
+    input.addEventListener('change', () => {
+      const amount = input.value.trim() ? parseAmountInput(input.value) : 0;
+      if (Number.isNaN(amount)) {
+        // 計算の答えがマイナスのときなどは、保存せずに前の金額へ戻す【STEP 12-1】
+        showToast(`${amountPadError(input) || '金額を読み取れません。'}前の金額に戻しました`, { type: 'error' });
+        fillInputs();
+      } else change(toChanges(amount || null));
+    });
+  };
+  saveOnChange(els.limit, (amount) => ({ amount }));
+  saveOnChange(els.extra, (amount) => ({ extra: { [year]: amount } }));
   els.transport.addEventListener('change', () => change({ includeTransport: els.transport.checked }));
 
   root.addEventListener('click', (event) => {

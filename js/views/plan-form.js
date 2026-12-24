@@ -9,14 +9,17 @@
 // 「実績にする」と取引として保存され、そこで初めて家計簿と残高に反映されます。
 // 1つの予定は1回だけ実績にできます（二重登録の防止）。
 //
-// 【STEP 7】ラベル（色分け）・終日／時刻・何日も続く予定（「その他」だけ）・場所 を入力できます。
+// 【STEP 7】ラベル（色分け）・終日／時刻・場所 を入力できます。
 // 【STEP 10-4】チェックリストを付けられます。編集画面から「コピー」「送る」を開けます（plan-copy.js）。
+// 【STEP 12-2】支出・収入・その他の予定は、「開始日」と「終了日」を選べます（何日から何日まで）。
+//   ・最初は同じ日。1日だけの予定は、開始日だけ選べばよい（終了日も一緒に動く）。
+//   ・何日も続く予定でも、金額は開始日に1回だけ数えます。
 // =============================================================
 
 import { categoriesOfType, findCategory } from '../categories.js';
 import { accountName, findAccount, getHoldings, holdingName } from '../assets.js';
 import { getTransaction, paymentMethodsFor } from '../transactions.js';
-import { PLAN_KINDS, canComplete, deletePlan, getPlan, isOverdue, savePlan } from '../plans.js';
+import { PLAN_KINDS, canComplete, canSpan, daysBetween, deletePlan, getPlan, isOverdue, planEndDate, planTimeText, savePlan } from '../plans.js';
 import { getCards } from '../cards.js';
 import { findRecurring } from '../recurrings.js';
 import { cardOptionsHTML, defaultCardId } from './card-common.js';
@@ -140,12 +143,13 @@ export async function renderPlanForm(root, ctx) {
     card: form.querySelector('#p-card'),
     // 補足
     kindHint: form.querySelector('[data-role="kind-hint"]'),
-    // 【STEP 7】何日も続く予定・場所
+    // 開始日・終了日【STEP 12-2】
     dateLabel: form.querySelector('[data-role="date-label"]'),
-    multi: form.querySelector('#p-multi'),
     endDateItem: form.querySelector('[data-role="end-date-item"]'),
     endDate: form.querySelector('#p-end-date'),
-    location: form.querySelector('#p-location'),
+    spanNote: form.querySelector('[data-role="span-note"]'),
+    spanAmountNote: form.querySelector('[data-role="span-amount-note"]'),
+    location: form.querySelector('#p-location'), // 【STEP 7】
   };
   const errorsUI = createErrorHelpers(form);
 
@@ -156,12 +160,12 @@ export async function renderPlanForm(root, ctx) {
   els.amount.value = source?.amount ? formatAmountInput(String(source.amount)) : '';
   els.memo.value = source?.memo || '';
 
-  // 【STEP 7】ラベル・終日／時刻・何日も続く予定・場所
+  // 【STEP 7】ラベル・終日／時刻・場所
   const labelPicker = setupLabelPicker(form.querySelector('[data-role="label-picker"]'), source?.labelId, () => errorsUI.clear('labelId'));
   const timeFields = setupTimeFields(form, source, errorsUI);
-  const multiDay = source?.kind === 'event' && isValidDateString(source.endDate) && source.endDate > source.date;
-  els.multi.checked = multiDay;
-  els.endDate.value = multiDay ? source.endDate : '';
+  // 終了日【STEP 12-2】。1日だけの予定は、開始日と同じ日を入れておく
+  els.endDate.value = isValidDateString(source?.endDate) && source.endDate > els.date.value ? source.endDate : els.date.value;
+  let span = daysBetween(els.date.value, els.endDate.value); // 開始日から終了日までの日数（1日だけなら 0。終了日のほうが前なら null）
   els.location.value = source?.location || '';
   const checklist = setupChecklist(form, source, errorsUI); // 【STEP 10-4】
 
@@ -205,14 +209,21 @@ export async function renderPlanForm(root, ctx) {
     els.kindHint.textContent = state.kind === 'event' ? KIND_HINTS.event : `${KIND_HINTS.money}\n${REPEAT_NOTE}`;
     refreshCashflow();
     applyTransferKind();
-    refreshMultiDay();
+    refreshDates();
   }
 
-  /** 何日も続く予定（「その他」の予定だけ）：終了日の入力欄を表示する【STEP 7】 */
-  function refreshMultiDay() {
-    const show = state.kind === 'event' && els.multi.checked;
-    els.endDateItem.hidden = !show;
-    els.dateLabel.textContent = show ? '開始日' : '日付';
+  /** 開始日・終了日の表示（終了日があるのは、支出・収入・その他の予定）【STEP 12-2】 */
+  function refreshDates() {
+    const spans = canSpan(state.kind);
+    els.endDateItem.hidden = !spans;
+    els.dateLabel.textContent = spans ? '開始日' : '日付';
+    // 開始日より前は選べないようにする（変わったときだけ。毎回入れ直すと、キーボードで日付を打っている途中の数字が消える）
+    if (els.endDate.min !== els.date.value) els.endDate.min = els.date.value;
+    const days = spans && span > 0 ? span + 1 : 1;
+    els.spanNote.hidden = days === 1;
+    els.spanNote.textContent = `${days}日間の予定です。カレンダーには、毎日表示します。`;
+    els.spanAmountNote.hidden = days === 1 || state.kind === 'event';
+    els.spanAmountNote.textContent = `金額は、${days}日間の合計を入れてください。日数分にはせず、開始日に1回だけ数えます。`;
   }
 
   /** カテゴリーの選択肢（支出／収入で入れ替える） */
@@ -326,14 +337,22 @@ export async function renderPlanForm(root, ctx) {
   els.card.addEventListener('change', () => errorsUI.clear('cardId'));
 
   els.title.addEventListener('input', () => errorsUI.clear('title'));
-  els.date.addEventListener('input', () => errorsUI.clear('date'));
-  els.multi.addEventListener('change', () => {
+  // 開始日を変えたら、終了日も同じ日数だけ動かす【STEP 12-2】
+  els.date.addEventListener('input', () => {
+    errorsUI.clear('date');
     errorsUI.clear('endDate');
-    // オンにしたときは、とりあえず開始日の翌日を入れておく（すぐ変えられる）
-    if (els.multi.checked && !els.endDate.value && isValidDateString(els.date.value)) els.endDate.value = addDays(els.date.value, 1);
-    refreshMultiDay();
+    if (!isValidDateString(els.date.value)) return; // 入力の途中
+    if (span !== null) els.endDate.value = addDays(els.date.value, span);
+    else if (els.endDate.value >= els.date.value) span = daysBetween(els.date.value, els.endDate.value); // 終了日を先に選んでいたとき
+    refreshDates();
   });
-  els.endDate.addEventListener('input', () => errorsUI.clear('endDate'));
+  els.endDate.addEventListener('input', () => {
+    errorsUI.clear('endDate');
+    const { value } = els.endDate;
+    if (!value) span = 0; // 空欄にしたら、1日だけの予定
+    else if (isValidDateString(value) && isValidDateString(els.date.value)) span = value >= els.date.value ? daysBetween(els.date.value, value) : null;
+    refreshDates();
+  });
   setupAmountPad(els.amount, { form, onChange: () => errorsUI.clear('amount') });
   preventEnterSubmit(form);
   guardUnsavedChanges(ctx, form, isDirty);
@@ -350,7 +369,7 @@ export async function renderPlanForm(root, ctx) {
       // 【STEP 7】
       labelId: labelPicker.value,
       ...timeFields.collect(),
-      endDate: state.kind === 'event' && els.multi.checked ? els.endDate.value : null,
+      endDate: canSpan(state.kind) ? els.endDate.value || null : null, // 【STEP 12-2】
       location: els.location.value,
       checklist: checklist.read(), // 【STEP 10-4】
     };
@@ -383,9 +402,9 @@ export async function renderPlanForm(root, ctx) {
   /** 保存する（成功したら保存した予定、失敗したら null） */
   async function save() {
     errorsUI.clearAll();
-    // 「何日も続く予定」をオンにして、終了日が空欄のとき
-    if (state.kind === 'event' && els.multi.checked && !els.endDate.value) {
-      errorsUI.show({ endDate: '終了日を入力してください（1日だけの予定なら、「何日も続く予定」をオフにしてください）。' });
+    // 終了日が、途中まで（「2026/12/」など）しか入力されていないとき
+    if (canSpan(state.kind) && els.endDate.validity.badInput) {
+      errorsUI.show({ endDate: '終了日を最後まで入力してください。' });
       showToast('入力内容を確認してください', { type: 'error' });
       return null;
     }
@@ -460,7 +479,7 @@ export async function renderPlanForm(root, ctx) {
     const amountText = existing.amount ? `　${formatYen(existing.amount)}` : '';
     const ok = await confirmDialog({
       title: 'この予定を削除しますか？',
-      message: `${formatDateLabel(existing.date)}　${existing.title}${amountText}\n削除すると元に戻せません。${
+      message: `${planEndDate(existing) === existing.date ? formatDateLabel(existing.date) : planTimeText(existing)}　${existing.title}${amountText}\n削除すると元に戻せません。${
         existing.status === 'done' ? '\n実績にした記録（家計簿の取引）は削除されず、そのまま残ります。' : ''
       }${existing.recurringId ? '\n定期設定から作った予定です。この回だけ削除され、ほかの回の予定はそのまま残ります（この回は作り直されません）。' : ''}`,
       confirmText: '削除',
@@ -589,18 +608,13 @@ function template({ isEdit, existing, linkedTx, locked, today }) {
           </div>
           <p class="field-error" data-error-for="date" aria-live="polite"></p>
         </div>
-        <!-- 何日も続く予定（「その他」の予定だけ）【STEP 7】 -->
-        <div class="form-item" data-section="event">
-          <label class="form-row switch-row" for="p-multi">
-            <span>何日も続く予定<small>旅行・合宿など。続く日すべてのカレンダーに表示します</small></span>
-            <input id="p-multi" type="checkbox" class="switch">
-          </label>
-        </div>
+        <!-- 終了日（支出・収入・その他の予定）【STEP 12-2】 -->
         <div class="form-item" data-field="endDate" data-role="end-date-item" hidden>
           <div class="form-row">
             <label for="p-end-date">終了日</label>
             <input id="p-end-date" type="date" data-focus-for="endDate">
           </div>
+          <p class="span-note" data-role="span-note" aria-live="polite" hidden></p>
           <p class="field-error" data-error-for="endDate" aria-live="polite"></p>
         </div>
         ${timeFieldsHTML('p')}
@@ -609,6 +623,7 @@ function template({ isEdit, existing, linkedTx, locked, today }) {
       ${labelFieldHTML()}
 
       ${amountCardHTML({ label: '金額（任意）' })}
+      <p class="hint" data-role="span-amount-note" aria-live="polite" hidden></p>
 
       <!-- 支出・収入の予定 -->
       <div class="card form-group" data-section="expense income">

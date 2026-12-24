@@ -7,7 +7,7 @@
 // 定期設定から作るのはカレンダーの「予定」だけです。残高・収支は、予定を「実績にする」まで変わりません。
 // =============================================================
 
-import { listAllPlans } from '../plans.js';
+import { isOverdue, listAllPlans, planEndDate } from '../plans.js';
 import { listAllTransactions } from '../transactions.js';
 import {
   countFuturePlans,
@@ -47,7 +47,7 @@ function amountHTML(setting, { muted = false } = {}) {
 function recurringRow(setting, plans, today) {
   const info = describeRecurring(setting);
   const next = nextOccurrenceDate(setting, plans, today);
-  const overdue = plans.filter((p) => p.status !== 'done' && p.kind !== 'event' && p.date < today).length;
+  const overdue = plans.filter((p) => isOverdue(p, today)).length;
   const parts = [kindBadge(setting)];
   if (!setting.active) parts.push('<span class="badge tone-gray">停止中</span>');
   if (overdue) parts.push(`<span class="badge is-overdue">予定日超過 ${overdue}件</span>`);
@@ -139,8 +139,8 @@ export async function renderRecurringDetail(root, ctx) {
 
   const isEvent = setting.kind === 'event'; // 「その他」の予定は実績にしないので、予定日超過・発生履歴はない【STEP 7】
   const open = plans.filter((p) => p.status !== 'done');
-  const upcoming = open.filter((p) => p.date >= today).sort(byDate);
-  const overdue = isEvent ? [] : open.filter((p) => p.date < today).sort(byDate);
+  const upcoming = open.filter((p) => planEndDate(p) >= today).sort(byDate);
+  const overdue = open.filter((p) => isOverdue(p, today)).sort(byDate);
   // 実績にした予定は、実際に記録した金額で表示する
   const done = plans
     .filter((p) => p.status === 'done')

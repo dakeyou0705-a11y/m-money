@@ -14,7 +14,8 @@
 //   labelId … 予定のラベル（色分け。なければ null）【STEP 7】
 //   allDay / startTime / endTime … 終日か、開始・終了の時刻（'10:40' の形。終了は任意）【STEP 7】
 //     ※ STEP 6 までに登録した予定には allDay がない → 終日として扱う
-//   endDate … 何日も続く予定の最終日（「その他」の予定だけ。1日だけの予定は null）【STEP 7】
+//   endDate … 何日も続く予定の最終日（支出・収入・その他の予定。1日だけの予定は null）【STEP 7・12-2】
+//     ※ 何日も続く予定でも、金額は開始日（date）に1回だけ数える。日数分にはしない
 //   location … 場所（任意）【STEP 7】
 //   checklist … チェックリスト [{ id, text, done }]（なければ空か、項目なし。形は memos.js と同じ）【STEP 10-4】
 //   kind（種類）：
@@ -52,9 +53,9 @@ export const planKindInfo = (kind) => PLAN_KINDS.find((k) => k.id === kind) || P
 /** 実績にできる予定か（「その他」の予定は、お金の記録ではないので実績にしない） */
 export const canComplete = (plan) => Boolean(plan) && plan.kind !== 'event' && plan.status !== 'done';
 
-/** 予定日を過ぎても、まだ実績にしていない予定か */
+/** 予定日を過ぎても、まだ実績にしていない予定か（何日も続く予定は、最終日を過ぎてから）【STEP 12-2】 */
 export const isOverdue = (plan, today = todayString()) =>
-  plan.kind !== 'event' && plan.status !== 'done' && plan.date < today;
+  plan.kind !== 'event' && plan.status !== 'done' && planEndDate(plan) < today;
 
 /** 実績にするときの日付：予定日が今日より前ならその日、未来なら今日（早めに支払った場合など） */
 export function actualDateFor(plan, today = todayString()) {
@@ -66,6 +67,9 @@ const cleanText = (value, max) => String(value ?? '').trim().slice(0, max);
 
 /** 何日も続く予定の長さの上限（日数） */
 export const MAX_SPAN_DAYS = 366;
+
+/** 「何日から何日まで」を選べる種類か（振替・積立は、お金が動く日が1日なので選べない）【STEP 12-2】 */
+export const canSpan = (kind) => ['expense', 'income', 'event'].includes(kind);
 
 /** 時刻の形（'00:00'〜'23:59'） */
 export const isValidTime = (text) => typeof text === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(text);
@@ -85,7 +89,7 @@ export function planDates(plan) {
 }
 
 /** 2つの日付の間の日数（b − a） */
-function daysBetween(a, b) {
+export function daysBetween(a, b) {
   const [ay, am, ad] = a.split('-').map(Number);
   const [by, bm, bd] = b.split('-').map(Number);
   return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86400000);
@@ -93,7 +97,8 @@ function daysBetween(a, b) {
 
 /* ---------------- 入力チェック ---------------- */
 
-export function validatePlan(input) {
+/** oneDay：1日だけの予定にする（定期設定から作る予定） */
+export function validatePlan(input, { oneDay = false } = {}) {
   const errors = {};
   const kind = PLAN_KINDS.some((k) => k.id === input.kind) ? input.kind : null;
   if (!kind) errors.kind = '種類を選んでください。';
@@ -145,8 +150,9 @@ export function validatePlan(input) {
     if (checklist.error) errors.checklist = checklist.error;
   }
 
-  // 何日も続く予定（「その他」の予定だけ）。最終日が開始日と同じなら1日だけの予定
-  if (kind === 'event' && input.endDate) {
+  // 何日も続く予定（支出・収入・その他）。最終日が開始日と同じなら1日だけの予定
+  const spans = canSpan(kind) && !oneDay;
+  if (spans && input.endDate) {
     if (!isValidDateString(input.endDate)) errors.endDate = '終了日を正しく入力してください。';
     else if (isValidDateString(input.date) && input.endDate < input.date) errors.endDate = '終了日は開始日と同じか、後の日にしてください。';
     else if (isValidDateString(input.date) && daysBetween(input.date, input.endDate) >= MAX_SPAN_DAYS) {
@@ -164,7 +170,7 @@ export function validatePlan(input) {
     if (input.endTime) {
       if (!isValidTime(input.endTime)) errors.endTime = '終了時刻を正しく入力してください。';
       else if (!value.endDate && value.startTime && input.endTime <= value.startTime) {
-        errors.endTime = '終了時刻は開始時刻より後にしてください（日をまたぐ場合は「何日も続く予定」をオンにしてください）。';
+        errors.endTime = `終了時刻は開始時刻より後にしてください${spans ? '（日をまたぐ場合は、終了日を次の日にしてください）' : ''}。`;
       } else value.endTime = input.endTime;
     }
   }

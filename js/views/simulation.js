@@ -25,7 +25,7 @@ import {
 } from '../simulation.js';
 import { escapeHTML, formatAmountInput, formatMonthLabel, formatShortDate, formatYen, parseAmountInput, shiftMonth, todayString } from '../utils.js';
 import { iconBadge } from './components.js';
-import { setupAmountPad, syncPad } from './amount-pad.js';
+import { amountPadError, setupAmountPad, syncPad } from './amount-pad.js';
 import { diffText, goalHTML, negativeAlertHTML, simChartConfig, splitNoteHTML, toneOf } from './sim-card.js';
 
 const COLUMNS = [
@@ -160,7 +160,8 @@ export function mountFuture(root, data, today = todayString()) {
     els.end.value = sim.end > sim.autoEnd ? sim.end : '';
     drawChart();
   }
-  els.living.value = data.settings.livingCost ? formatAmountInput(String(data.settings.livingCost)) : '';
+  const livingText = () => (data.settings.livingCost ? formatAmountInput(String(data.settings.livingCost)) : '');
+  els.living.value = livingText();
   update();
 
   /** 条件を変えて計算し直し、保存する（保存を待つ間に「月別」などへ切り替えても、新しい条件が使われるように） */
@@ -180,7 +181,14 @@ export function mountFuture(root, data, today = todayString()) {
 
   setupAmountPad(els.living, { form: root });
   els.living.addEventListener('change', () => {
-    const value = els.living.value.trim() ? parseAmountInput(els.living.value) : null;
+    const value = els.living.value.trim() ? parseAmountInput(els.living.value) : 0;
+    if (Number.isNaN(value)) {
+      // 計算の答えがマイナスのときなどは、保存せずに前の金額へ戻す【STEP 12-1】
+      showToast(`${amountPadError(els.living) || '金額を読み取れません。'}前の金額に戻しました`, { type: 'error' });
+      els.living.value = livingText();
+      syncPad(els.living);
+      return;
+    }
     changeSettings({ livingCost: value || null });
   });
   els.living.addEventListener('keydown', (event) => {

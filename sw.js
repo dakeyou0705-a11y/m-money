@@ -19,11 +19,11 @@
 //
 // ・APP_FILES に書いたファイルは、最初に開いたときにまとめて保存します（約1.4MB）。
 //   ファイルを増やしたら APP_FILES に足し、VERSION を変えてください。
-//   アプリを直したときも VERSION を変えると、直したファイルをまとめて保存し直します（11-4：数字の欄をすべてテンキーに）。
+//   アプリを直したときも VERSION を変えると、直したファイルをまとめて保存し直します（12-2：予定の日付を「何日から何日まで」）。
 // ・vendor/tesseract/ のファイルを入れ替えたときは、OCR_CACHE の番号を変えてください。
 // =============================================================
 
-const VERSION = '11-4';
+const VERSION = '12-2';
 const APP_CACHE = `my-money-app-${VERSION}`;
 const OCR_CACHE = 'my-money-ocr-1';
 const NETWORK_TIMEOUT_MS = 4000; // これより返事が遅ければ、保存しておいたものを使う

@@ -354,7 +354,7 @@ export function validateRecurring(input, today = todayString()) {
     date: isValidDateString(startDate) ? startDate : today,
     endDate: null, // 定期設定の終了日は「繰り返しの終わり」。作る予定は1日だけの予定にする【STEP 7】
     transferKind: 'transfer', // カードの引き落としは、カードの設定から自動で計算するので定期設定では扱わない
-  });
+  }, { oneDay: true });
   for (const [field, message] of Object.entries(planErrors)) {
     if (!['kind', 'title', 'date'].includes(field)) errors[field] = message;
   }
@@ -460,7 +460,7 @@ function transactionInputFor(plan, today) {
 /** 定期設定から、1回分の予定を作る */
 function planFromSetting(setting, nominalDate, date, now) {
   // endDate：定期設定の終了日を、予定の「何日も続く予定の最終日」と取り違えないよう、空にしておく【STEP 7】
-  const { value } = validatePlan({ ...setting, title: setting.name, date, endDate: null });
+  const { value } = validatePlan({ ...setting, title: setting.name, date, endDate: null }, { oneDay: true });
   return {
     ...value,
     id: planIdFor(setting.id, nominalDate),

@@ -12,7 +12,7 @@
 //   ・辞書にない名前は「未登録」と表示し、保存するときに選んだカテゴリーで辞書に登録します（チェックで選べる）
 //   ・辞書は「提案」するだけで、記録の保存のしかた（金額・残高・収支）は今までと同じです
 //
-// 【テンキー入力】金額は、画面の下に出るテンキーで入力します（足し算ができ、合計が金額になる。amount-pad.js）。
+// 【テンキー入力】金額は、画面の下に出るテンキーで入力します（計算ができ、答えが金額になる。amount-pad.js）。
 // =============================================================
 
 import { categoriesOfType, categoryLabel, findCategory } from '../categories.js';
@@ -532,7 +532,7 @@ export async function renderTransactionForm(root, ctx) {
     updateCardHint();
   });
 
-  const amountPad = setupAmountPad(els.amount, { form, onChange: () => errorsUI.clear('amount') }); // 足し算のできるテンキー
+  const amountPad = setupAmountPad(els.amount, { form, onChange: () => errorsUI.clear('amount') }); // 計算のできるテンキー
   if (els.gross) setupAmountPad(els.gross, { form, onChange: () => errorsUI.clear('grossPay') });
   preventEnterSubmit(form);
   guardUnsavedChanges(ctx, form, isDirty);

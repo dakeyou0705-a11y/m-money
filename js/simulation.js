@@ -36,7 +36,7 @@ import { STORES, deleteOne, getAll, getMeta, getOne, putOne, setMeta } from './d
 import { isSplitGoal, putInMonth } from './goalmoney.js';
 import { getGoals, isSavingsAccountKind, savingsFromAssets } from './goals.js';
 import { buildPayrolls, findJob, jobName, listAllShifts, payDateFor, periodMonthFor, unpaidPayrolls } from './jobs.js';
-import { describePlan, listAllPlans } from './plans.js';
+import { describePlan, isOverdue, listAllPlans } from './plans.js';
 import { actualDateOf, getRecurrings, nominalDatesBetween } from './recurrings.js';
 import { listAllTransactions } from './transactions.js';
 import { addDays, createId, dayOfMonth, isValidMonthKey, moneyError, shiftMonth, throwIfErrors, todayString } from './utils.js';
@@ -306,7 +306,7 @@ function collectFlows(data, today) {
     if (plan.status === 'done' || !plan.amount) continue;
     const flow = flowOf(plan, plan.date);
     if (!flow) continue;
-    add({ ...flow, source: 'plan', title: describePlan(plan).title, endless: Boolean(plan.recurringId), overdue: plan.date < today, href: `#/plan/${encodeURIComponent(plan.id)}` });
+    add({ ...flow, source: 'plan', title: describePlan(plan).title, endless: Boolean(plan.recurringId), overdue: isOverdue(plan, today), href: `#/plan/${encodeURIComponent(plan.id)}` });
   }
 
   // カードの引き落とし予定（カードの画面と同じ計算）

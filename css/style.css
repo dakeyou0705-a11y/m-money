@@ -928,6 +928,13 @@ body.is-fullscreen .app {
   display: none;
 }
 
+/* 予定の「3日間の予定です」【STEP 12-2】 */
+.span-note {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
 .amount-card .field-error,
 .category-card .field-error {
   padding: 4px 8px 4px;
@@ -4871,18 +4878,28 @@ button.backup-row {
 }
 
 /* =============================================================
- * テンキー入力（数字の欄すべて。金額は足し算ができる）
+ * テンキー入力（数字の欄すべて。金額は計算ができる）
  * ============================================================= */
 
-/* 金額の下に出す、足し算の式 */
+/* 金額の下に出す、計算の式 */
 .amount-formula {
-  max-height: 4.2em;
   margin: 2px 0 4px;
-  overflow-y: auto;
   font-size: 15px;
   line-height: 1.4;
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
+}
+
+.amount-formula-text {
+  display: block;
+  max-height: 4.2em;
+  overflow-y: auto;
+}
+
+.amount-formula-error {
+  display: block;
+  font-size: 13px;
+  color: var(--expense);
 }
 
 /* 小さい欄（右寄せの金額）の式は、右に寄せる */
@@ -4917,6 +4934,11 @@ button.backup-row {
   margin: 0 auto;
 }
 
+/* 金額の欄：＋ − × ÷ を付けて5列にし、「完了」は縦2つ分にする【STEP 12-1】 */
+.amount-pad-keys[data-pad-kind="amount"] {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
 .pad-key {
   min-height: 52px;
   padding: 0;
@@ -4941,13 +4963,13 @@ button.backup-row {
   font-size: 20px;
 }
 
-.pad-key.is-plus {
+.pad-key.is-operator {
   color: var(--accent);
   font-weight: 600;
 }
 
 @media (prefers-color-scheme: dark) {
-  .pad-key.is-plus {
+  .pad-key.is-operator {
     color: var(--text); /* 灰色のキーに青い文字は読みにくいので、白にする */
   }
 }
@@ -4958,6 +4980,11 @@ button.backup-row {
   color: #fff;
   font-size: 18px;
   font-weight: 600;
+}
+
+.amount-pad-keys[data-pad-kind="amount"] .is-done {
+  grid-column: auto;
+  grid-row: span 2;
 }
 
 .pad-key.is-done:active {

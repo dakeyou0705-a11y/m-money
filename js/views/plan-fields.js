@@ -73,14 +73,14 @@ export function timeFieldsHTML(prefix = 'p') {
     </div>
     <div class="form-item" data-field="startTime" data-role="time-item" hidden>
       <div class="form-row">
-        <label for="${prefix}-start-time">開始</label>
+        <label for="${prefix}-start-time">開始時刻</label>
         <input id="${prefix}-start-time" type="time" step="300" data-role="start-time" data-focus-for="startTime">
       </div>
       <p class="field-error" data-error-for="startTime" aria-live="polite"></p>
     </div>
     <div class="form-item" data-field="endTime" data-role="time-item" hidden>
       <div class="form-row">
-        <label for="${prefix}-end-time">終了（任意）</label>
+        <label for="${prefix}-end-time">終了時刻（任意）</label>
         <input id="${prefix}-end-time" type="time" step="300" data-role="end-time" data-focus-for="endTime">
       </div>
       <p class="field-error" data-error-for="endTime" aria-live="polite"></p>
