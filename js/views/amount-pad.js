@@ -319,7 +319,7 @@ export function setupAmountPad(input, { form, onChange = () => {} }) {
   formula.append(formulaText, formulaError);
   const card = input.closest('.amount-input');
   if (!card) formula.classList.add('is-row');
-  (card || input.closest('.form-row') || input).after(formula);
+  (card || input.closest('.form-row, .pattern-line') || input).after(formula);
 
   // ---------- 計算と表示 ----------
 

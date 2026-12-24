@@ -167,7 +167,7 @@ function summaryHTML(report) {
               <div class="info-row sub"><span>${escapeHTML(job.name)}だけなら<small class="label-note">（${escapeHTML(formatDateLabel(lastDate, { withYear: lastDate.slice(0, 4) !== String(report.year) }))}までに働いた分が${report.year}年の給料）</small></span><span>約${h}時間</span></div>`,
           )
           .join('')}
-        <p class="list-caption">登録済みのシフトを引いた残りです。今の時給だけで計算しています（深夜・残業の手当と交通費は入れていません）。</p>
+        <p class="list-caption">登録済みのシフトを引いた残りです。その期間の時給のうち、いちばん高い時給で計算しています（深夜・残業の手当と交通費は入れていません）。</p>
       </div>`
     : '';
   return `

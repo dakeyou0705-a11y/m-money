@@ -14,6 +14,8 @@
 //     transport(1日あたりの交通費), closingDay(締め日 1〜31。31は月末), payDay(給料日 1〜31。31は月末),
 //     payMonthOffset(0 = 当月、1 = 翌月、2 = 翌々月), payWeekendShift(土日なら前の平日), accountId(振込先),
 //     shiftPatterns(よく使う時間 [{ id, name('早番'), start, end, breakMinutes }]。登録していなければ項目なし)【STEP 10-2】,
+//     wageChanges(昇給・特別時給 [{ id, wage, from('2027-04-01'), to('2027-04-10' ／ null) }]。登録していなければ項目なし)【STEP 13】,
+//       to が null … 昇給（from の日からずっと） ／ to がある … 特別時給（from〜to の間だけ）
 //     memo, archived, createdAt, updatedAt }
 // シフト1件のデータの形：
 //   { id, jobId, date(働き始めた日), start('09:00'), end('18:00'。開始より前なら翌日の時刻), breakMinutes(休憩・分),
@@ -42,6 +44,7 @@ const cleanText = (value, max) => String(value ?? '').trim().slice(0, max);
 export const BREAK_OPTIONS = [0, 15, 30, 45, 60, 75, 90, 120, 150, 180]; // 休憩の選択肢（分）
 export const MAX_PATTERNS = 10; // よく使う時間は、バイト先ごとに10件まで
 export const MAX_BULK_DATES = 100; // まとめて登録できる日数
+export const MAX_WAGE_CHANGES = 50; // 昇給・特別時給は、バイト先ごとに合わせて50件まで
 
 /** 給料日の月（締めた月から何か月後か） */
 export const PAY_MONTH_OPTIONS = [
@@ -121,7 +124,103 @@ export function validateJob(input) {
     if (patterns.error) errors.shiftPatterns = patterns.error;
     value.shiftPatterns = patterns.value;
   }
+  // 昇給・特別時給（指定がないときは、登録済みのものを変えない）【STEP 13】
+  if (input.wageChanges !== undefined) {
+    const changes = validateWageChanges(input.wageChanges);
+    if (changes.error) errors.wageChanges = changes.error;
+    value.wageChanges = changes.value;
+  }
   return { errors, value };
+}
+
+/* ---------------- 昇給・特別時給【STEP 13】 ---------------- */
+
+/** そのバイト先の「昇給・特別時給」 */
+export const getWageChanges = (job) => (Array.isArray(job?.wageChanges) ? job.wageChanges : []);
+
+/** 特別時給（期間が決まっているもの）か。そうでなければ昇給 */
+export const isSpecialWage = (change) => Boolean(change?.to);
+
+/**
+ * その日の時給を調べる
+ * 特別時給の期間中 → 特別時給 ／ それ以外 → その日までで、いちばん新しい昇給 ／ どちらもなければ基本の時給
+ * 戻り値：{ wage, change（使った昇給・特別時給。基本の時給のときは null） }
+ */
+export function wageInfoOn(job, date) {
+  const started = getWageChanges(job).filter((c) => c.from <= date);
+  const special = started.find((c) => isSpecialWage(c) && date <= c.to);
+  const raise = started.filter((c) => !isSpecialWage(c)).sort((a, b) => b.from.localeCompare(a.from))[0];
+  const change = special || raise || null;
+  return { wage: Number(change ? change.wage : job?.hourlyWage) || 0, change };
+}
+
+export const wageOn = (job, date) => wageInfoOn(job, date).wage;
+
+/** その日の、ふだんの時給（昇給は入れて、特別時給は入れない） */
+export const regularWageOn = (job, date) => wageOn({ ...job, wageChanges: getWageChanges(job).filter((c) => !isSpecialWage(c)) }, date);
+
+/** from〜to の間で、いちばん高い時給（「あと何時間働けるか」を多く見積もらないため） */
+export function highestWage(job, from, to) {
+  // 時給が変わる可能性がある日（始まる日と、特別時給が終わった次の日）だけ調べればよい
+  const days = getWageChanges(job).flatMap((c) => [c.from, ...(isSpecialWage(c) ? [addDays(c.to, 1)] : [])]);
+  return Math.max(...[from, ...days.filter((d) => d > from && d <= to)].map((d) => wageOn(job, d)));
+}
+
+/** '2027-04-01' → '4/1'（今年でなければ '2027/4/1'） */
+const wageDate = (date) => `${date.slice(0, 4) === todayString().slice(0, 4) ? '' : `${date.slice(0, 4)}/`}${Number(date.slice(5, 7))}/${Number(date.slice(8))}`;
+
+/** 「昇給 2027/4/1〜」「特別時給 12/29〜2027/1/3」 */
+export function wageChangeLabel(change) {
+  if (!isSpecialWage(change)) return `昇給 ${wageDate(change.from)}〜`;
+  return `特別時給 ${wageDate(change.from)}${change.to === change.from ? '' : `〜${change.to.slice(0, 4) === change.from.slice(0, 4) ? wageDate(change.to).replace(/^\d{4}\//, '') : wageDate(change.to)}`}`;
+}
+
+/** 昇給・特別時給の一覧をチェックする（日付の早い順に並べる）。戻り値：{ error（なければ空）, value } */
+function validateWageChanges(list) {
+  let error = list.length > MAX_WAGE_CHANGES ? `昇給・特別時給は、合わせて${MAX_WAGE_CHANGES}件までです。` : '';
+  const fail = (index, text) => {
+    if (!error) error = `${index + 1}件目：${text}`;
+  };
+  const value = [];
+  list.forEach((c, i) => {
+    const special = Boolean(c.special ?? c.to);
+    const item = { id: c.id || createId(), wage: Number(c.wage), from: c.from, to: special ? c.to : null };
+    const wageError = yenError(c.wage, special ? '特別時給' : '昇給後の時給', { allowZero: false });
+    if (wageError) fail(i, wageError);
+    if (!isValidDateString(item.from)) fail(i, `${special ? '始まる日' : 'いつから昇給するか'}を選んでください。`);
+    else if (special && !isValidDateString(item.to)) fail(i, '終わる日を選んでください。');
+    else if (special && item.to < item.from) fail(i, '終わる日は、始まる日と同じか、後の日にしてください。');
+    else if (special && value.some((o) => isSpecialWage(o) && o.from <= item.to && item.from <= o.to)) fail(i, 'ほかの特別時給と期間が重なっています。');
+    else if (!special && value.some((o) => !isSpecialWage(o) && o.from === item.from)) fail(i, '同じ日からの昇給が、もう登録されています。');
+    value.push(item);
+  });
+  if (!error) value.sort((a, b) => a.from.localeCompare(b.from));
+  return { error, value };
+}
+
+/**
+ * 昇給・特別時給を変えたとき、時給を合わせたほうがよい登録済みのシフトを調べる
+ * ・シフトの時給が、変更前に自動で入る時給と同じもの（自分で打ち込んだ時給のシフトは変えない）
+ * ・実際の給料をまだ入力していないもの（記録が終わった給料の見込みは変えない）
+ * ・基本の時給だけを変えたときは、今までどおり何も変えない
+ * 戻り値：[{ id, date, oldWage, newWage }]（日付の早い順）
+ */
+export async function findShiftsToRewage(existing, input) {
+  const { errors, value } = validateJob(input);
+  throwIfErrors(errors);
+  const next = { ...existing, ...value };
+  const [shifts, transactions] = await Promise.all([getAllByIndex(STORES.shifts, 'jobId', existing.id), getAll(STORES.transactions)]);
+  const unpaid = buildPayrolls(shifts, transactions, { jobList: [existing] }).filter((p) => !p.payment);
+  return unpaid
+    .flatMap((p) => p.shifts)
+    .map((s) => {
+      const before = wageInfoOn(existing, s.date);
+      const after = wageInfoOn(next, s.date);
+      const target = (before.change || after.change) && s.hourlyWage === before.wage && after.wage !== before.wage;
+      return target ? { id: s.id, date: s.date, oldWage: before.wage, newWage: after.wage } : null;
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.date.localeCompare(b.date));
 }
 
 /* ---------------- よく使う時間【STEP 10-2】 ---------------- */
@@ -164,7 +263,8 @@ export async function addShiftPattern(jobId, input) {
   await loadJobs();
 }
 
-export async function saveJob(input, existing = null) {
+/** rewage：一緒に時給を変えるシフト（findShiftsToRewage の結果）【STEP 13】 */
+export async function saveJob(input, existing = null, { rewage = [] } = {}) {
   const { errors, value } = validateJob(input);
   throwIfErrors(errors);
   const now = new Date().toISOString();
@@ -176,7 +276,18 @@ export async function saveJob(input, existing = null) {
     createdAt: existing?.createdAt || now,
     updatedAt: now,
   };
-  await putOne(STORES.jobs, record);
+  // バイト先とシフトをまとめて保存する（片方だけ変わることはない）
+  await runTransaction([STORES.jobs, STORES.shifts], 'readwrite', (tx) => {
+    tx.objectStore(STORES.jobs).put(record);
+    const shifts = tx.objectStore(STORES.shifts);
+    for (const { id, oldWage, newWage } of rewage) {
+      const request = shifts.get(id);
+      request.onsuccess = () => {
+        // 調べたあとに変わったシフト（別のタブで直した など）は、そのままにする
+        if (request.result?.hourlyWage === oldWage) shifts.put({ ...request.result, hourlyWage: newWage, updatedAt: now });
+      };
+    }
+  });
   await loadJobs();
   return record;
 }
@@ -380,6 +491,7 @@ export function findOverlap(shift, shifts) {
  * 同じ時間のシフトを、選んだ日にまとめて登録する
  * ・同じバイト先で時間が重なる日は登録しない（二重登録の防止。確認と保存を1つの処理で行う）
  * ・途中で失敗したら、1件も登録しない
+ * ・input.autoWage が true のときは、それぞれの日の時給（昇給・特別時給）で登録する【STEP 13】
  * 戻り値：{ saved: [登録したシフト], skipped: [重なっていた日付] }
  */
 export async function saveShiftsTogether(input, dates) {
@@ -391,6 +503,7 @@ export async function saveShiftsTogether(input, dates) {
   throwIfErrors(errors);
 
   const now = new Date().toISOString();
+  const job = findJob(value.jobId);
   const saved = [];
   const skipped = [];
   await runTransaction([STORES.shifts], 'readwrite', (tx) => {
@@ -398,7 +511,7 @@ export async function saveShiftsTogether(input, dates) {
     const request = store.index('jobId').getAll(value.jobId);
     request.onsuccess = () => {
       for (const date of list) {
-        const record = { ...value, date, id: createId(), createdAt: now, updatedAt: now };
+        const record = { ...value, date, hourlyWage: input.autoWage ? wageOn(job, date) : value.hourlyWage, id: createId(), createdAt: now, updatedAt: now };
         if (findOverlap(record, request.result)) skipped.push(date);
         else {
           store.put(record);

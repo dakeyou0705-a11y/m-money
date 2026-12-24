@@ -1,7 +1,6 @@
 // =============================================================
 // assets.js（画面）: 資産の一覧画面  #/assets
 // 総資産と、現金・銀行預金・投資資産・その他資産の内訳、クレジットカード（未払い額・次の引き落とし）を表示します。
-// 【STEP 7】総資産の下に小さい月カレンダーを置きます（ホームと同じ部品）。
 // =============================================================
 
 import {
@@ -15,14 +14,11 @@ import {
 import { loadAssetOverview } from '../balances.js';
 import { buildStatements, cardRuleText, getCards, isCardUsage, unpaidStatements, unpaidTotal } from '../cards.js';
 import { listAllTransactions } from '../transactions.js';
-import { listAllPlans } from '../plans.js';
-import { listAllShifts } from '../jobs.js';
 import { escapeHTML, formatPercent, formatShortDate, formatYen } from '../utils.js';
 import { iconBadge } from './components.js';
-import { miniCalendarHTML, mountMiniCalendar, recordDateHintHTML, showRecordDateHint } from './mini-calendar.js';
 
 export async function renderAssets(root) {
-  const [transactions, plans, shifts] = await Promise.all([listAllTransactions(), listAllPlans(), listAllShifts()]);
+  const transactions = await listAllTransactions();
   const overview = await loadAssetOverview(transactions);
   const { totals } = overview;
   const statements = buildStatements(transactions);
@@ -45,13 +41,10 @@ export async function renderAssets(root) {
 
     ${totalCardHTML(totals)}
 
-    ${miniCalendarHTML('assets')}
-
     <div class="quick-actions">
       <a class="quick-btn" href="#/add/transfer"><span class="quick-dot is-transfer" aria-hidden="true">⇄</span>振替を記録</a>
       <a class="quick-btn" href="#/add/invest"><span class="quick-dot is-invest" aria-hidden="true">↗</span>投資を記録</a>
     </div>
-    ${recordDateHintHTML()}
 
     ${groupSection({
       title: '現金',
@@ -105,16 +98,6 @@ export async function renderAssets(root) {
       </details>`
         : ''
     }`;
-
-  // 小さい月カレンダー【STEP 7】
-  // 今日以外の日付を選ぶと、「振替を記録」「投資を記録」と下の「＋」はその日付で開く【選んだ日付で記録する】
-  mountMiniCalendar(root, {
-    id: 'assets',
-    transactions,
-    plans,
-    shifts,
-    onSelect: (date, day) => showRecordDateHint(root, date, day, '「振替を記録」「投資を記録」'),
-  });
 }
 
 /** クレジットカードの一覧（未払い額は総資産から引かない。引き落としを記録したときに口座の残高が減る） */

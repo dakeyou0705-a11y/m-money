@@ -10,17 +10,19 @@
 // カレンダー・家計簿・残高・シフトには入りません（保存しても、ほかの画面の数字は変わりません）。
 // =============================================================
 
-import { findJob, getActiveJobs } from '../jobs.js';
+import { findJob, getActiveJobs, regularWageOn } from '../jobs.js';
 import {
   deleteSimItem,
+  followsJobWage,
   getSimItem,
   lastSelectableMonth,
   monthsBetween,
   saveSimItem,
   simItemFlows,
+  simItemMonths,
   simItemTitle,
   simMonthlyAmount,
-  simShiftPay,
+  simShiftDays,
   simTypeInfo,
   validateSimItem,
 } from '../simulation.js';
@@ -58,6 +60,7 @@ export async function renderSimForm(root, ctx) {
   const jobs = getActiveJobs();
   if (currentJob && !jobs.includes(currentJob)) jobs.push(currentJob);
   let saving = false;
+  let autoWage = !existing || followsJobWage(existing); // 時給をバイト先に合わせるか（時給を打ち込んだら合わせない）【STEP 13】
 
   root.innerHTML = template({ type, existing, jobs, thisMonth, last: lastSelectableMonth(today) });
   const form = root.querySelector('form');
@@ -94,6 +97,7 @@ export async function renderSimForm(root, ctx) {
       els.count.value = String(existing.count);
       els.transport.value = existing.transport ? formatAmountInput(String(existing.transport)) : '';
       els.payTiming.value = String(existing.payTiming);
+      syncWage();
     } else fillFromJob();
   } else if (existing) els.amount.value = formatAmountInput(String(existing.amount));
 
@@ -101,9 +105,18 @@ export async function renderSimForm(root, ctx) {
   function fillFromJob() {
     const job = findJob(els.job.value);
     if (!job) return;
-    els.wage.value = formatAmountInput(String(job.hourlyWage || ''));
+    autoWage = true;
     els.transport.value = job.transport ? formatAmountInput(String(job.transport)) : '';
-    [els.wage, els.transport].forEach(syncPad);
+    syncPad(els.transport);
+    syncWage();
+  }
+
+  /** 時給の欄に、働き始める月のふだんの時給を入れる（時給を打ち込んだときは変えない。計算には特別時給も入る）【STEP 13】 */
+  function syncWage() {
+    const job = isShift && findJob(els.job.value);
+    if (!job || !autoWage) return;
+    els.wage.value = formatAmountInput(String(regularWageOn(job, els.month.value === thisMonth ? today : `${els.month.value}-01`)));
+    syncPad(els.wage);
   }
 
   function readInput() {
@@ -115,6 +128,7 @@ export async function renderSimForm(root, ctx) {
       jobId: els.job.value || null,
       payTiming: els.payTiming.value,
       hourlyWage: parseAmountInput(els.wage.value),
+      autoWage,
       hours: hours === '' ? NaN : hours,
       count: parseAmountInput(els.count.value),
       transport: els.transport.value.trim() ? parseAmountInput(els.transport.value) : 0,
@@ -137,7 +151,14 @@ export async function renderSimForm(root, ctx) {
     const months = [...new Set(flows.map((f) => f.month))];
     const when = months.length === 0 ? '' : months.length === 1 ? formatMonthLabel(months[0]) : `${formatMonthLabel(months[0])}〜${formatMonthLabel(months[months.length - 1])}`;
     const lines = [];
-    if (isShift) lines.push(['1か月分', `1回 ${formatYen(simShiftPay(value))} × ${value.count}回 ＝ ${formatYen(simMonthlyAmount(value))}`]);
+    if (isShift) {
+      const first = value.month > thisMonth ? value.month : thisMonth;
+      const pays = new Set(simShiftDays(value, first, today).map((d) => d.amount));
+      const amount = formatYen(simMonthlyAmount(value, first));
+      const varies = simItemMonths(value, today).some((m) => simShiftDays(value, m, today).some((d) => !pays.has(d.amount)));
+      lines.push([varies ? `${Number(first.slice(5))}月の分` : '1か月分', pays.size === 1 ? `1回 ${formatYen([...pays][0])} × ${value.count}回 ＝ ${amount}` : `${value.count}回で ${amount}`]);
+      if (varies || pays.size > 1) lines.push(['昇給・特別時給', '入れて計算しています']);
+    }
     lines.push([isShift ? '受け取る月' : type === 'income' ? '入る月' : '出ていく月', when || '過ぎた月のため、計算に入りません']);
     lines.push(['合計', formatYen(total, { sign: true })]);
     els.preview.innerHTML = lines.map(([label, text]) => `<div class="info-row"><span>${escapeHTML(label)}</span><strong>${escapeHTML(text)}</strong></div>`).join('');
@@ -159,7 +180,13 @@ export async function renderSimForm(root, ctx) {
       ['jobId', 'hourlyWage', 'transport'].forEach((f) => errorsUI.clear(f));
       refresh();
     });
-    setupAmountPad(els.wage, { form, onChange: changed('hourlyWage') });
+    setupAmountPad(els.wage, {
+      form,
+      onChange: () => {
+        autoWage = false;
+        changed('hourlyWage')();
+      },
+    });
     setupAmountInput(els.count, changed('count'));
     setupNumberPad(els.count, { form, kind: 'count' });
     setupAmountPad(els.transport, { form, onChange: changed('transport') });
@@ -171,6 +198,7 @@ export async function renderSimForm(root, ctx) {
   els.month.addEventListener('change', () => {
     // 最後の月が、始める月より前にならないようにする
     if (els.endMonth.value < els.month.value) els.endMonth.value = els.month.value;
+    syncWage();
     errorsUI.clear('endMonth');
     changed('month')();
   });

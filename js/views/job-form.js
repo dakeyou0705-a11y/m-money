@@ -5,6 +5,7 @@
 // ・#/job/<ID>/edit  … 編集・削除
 //
 // 【STEP 10-2】「よく使う時間」（早番・遅番など）の登録・変更・削除を追加しました。
+// 【STEP 13】「昇給」（いつから）と「特別時給」（いつからいつまで）の登録・変更・削除を追加しました。
 // =============================================================
 
 import { getAccounts } from '../assets.js';
@@ -13,18 +14,22 @@ import {
   JOB_COLORS,
   JOB_COLOR_NAMES,
   MAX_PATTERNS,
+  MAX_WAGE_CHANGES,
   PAY_MONTH_OPTIONS,
   deleteJob,
   findJob,
   findJobUsage,
+  findShiftsToRewage,
   formatMinutes,
   getShiftPatterns,
+  getWageChanges,
+  isSpecialWage,
   payDateFor,
   periodMonthFor,
   saveJob,
 } from '../jobs.js';
-import { alertDialog, confirmDialog, showToast } from '../ui.js';
-import { escapeHTML, formatAmountInput, formatDateLabel, formatMonthLabel, formatShortDate, parseAmountInput, todayString } from '../utils.js';
+import { alertDialog, chooseDialog, confirmDialog, showToast } from '../ui.js';
+import { escapeHTML, formatAmountInput, formatDateLabel, formatMonthLabel, formatShortDate, formatYen, parseAmountInput, shiftMonth, todayString } from '../utils.js';
 import { colorDotHTML } from './components.js';
 import { dayOptionsHTML } from './card-form.js';
 import { setupAmountPad } from './amount-pad.js';
@@ -54,6 +59,8 @@ export async function renderJobForm(root, ctx) {
     name: form.querySelector('#f-name'),
     colors: form.querySelector('[data-role="colors"]'),
     wage: form.querySelector('#f-wage'),
+    wageChanges: form.querySelector('[data-role="wage-changes"]'),
+    addWage: form.querySelector('[data-role="add-wage"]'),
     transport: form.querySelector('#f-transport'),
     night: form.querySelector('#f-night'),
     overtime: form.querySelector('#f-overtime'),
@@ -86,6 +93,8 @@ export async function renderJobForm(root, ctx) {
   if (els.archived) els.archived.checked = Boolean(existing?.archived);
   getShiftPatterns(existing).forEach((p) => addPatternRow(p));
   updatePatternButton();
+  getWageChanges(existing).forEach((c) => addWageRow(c, isSpecialWage(c)));
+  updateWageButtons();
   applyColor();
   updatePreview();
 
@@ -135,6 +144,76 @@ export async function renderJobForm(root, ctx) {
     els.addPattern.hidden = els.patterns.children.length >= MAX_PATTERNS;
   }
 
+  /** 昇給・特別時給の入力欄を1件分ふやす【STEP 13】 */
+  function addWageRow(change, special) {
+    const li = document.createElement('li');
+    li.className = 'pattern-item wage-item';
+    li.dataset.wageId = change?.id || '';
+    li.dataset.special = String(special);
+    const label = special ? '特別時給' : '昇給';
+    li.innerHTML = `
+      <div class="pattern-line">
+        <span class="badge ${special ? 'tone-orange' : 'tone-green'}">${label}</span>
+        <input type="text" data-w="wage" inputmode="numeric" maxlength="7" placeholder="${special ? '例：1,500' : '例：1,150'}" aria-label="${label}の時給（円）" autocomplete="off">
+        <span>円</span>
+        <button type="button" class="mini-btn is-danger" data-action="remove-wage" aria-label="この${label}を削除">削除</button>
+      </div>
+      <div class="pattern-line">
+        <input type="date" data-w="from" aria-label="${special ? '始まる日' : 'いつから'}">
+        ${special ? '<span aria-hidden="true">〜</span><input type="date" data-w="to" aria-label="終わる日">' : '<span>からずっと</span>'}
+      </div>`;
+    const wage = li.querySelector('[data-w="wage"]');
+    const from = li.querySelector('[data-w="from"]');
+    const to = li.querySelector('[data-w="to"]');
+    wage.value = change ? formatAmountInput(String(change.wage)) : '';
+    // 昇給は来月の1日から、特別時給は今日の1日だけを、最初に入れておく
+    from.value = change?.from || (special ? todayString() : `${shiftMonth(todayString().slice(0, 7), 1)}-01`);
+    if (to) {
+      to.value = change?.to || from.value;
+      to.min = from.value;
+      from.addEventListener('change', () => {
+        if (!from.value) return;
+        to.min = from.value;
+        if (!to.value || to.value < from.value) to.value = from.value; // 終わる日が、始まる日より前にならないようにする
+      });
+    }
+    els.wageChanges.append(li);
+    setupAmountPad(wage, { form, onChange: () => errorsUI.clear('wageChanges') });
+    return li;
+  }
+  const readWageChanges = () =>
+    [...els.wageChanges.children].map((li) => {
+      const wage = li.querySelector('[data-w="wage"]').value;
+      return {
+        id: li.dataset.wageId || null,
+        special: li.dataset.special === 'true',
+        wage: wage.trim() === '' ? null : parseAmountInput(wage),
+        from: li.querySelector('[data-w="from"]').value,
+        to: li.querySelector('[data-w="to"]')?.value || null,
+      };
+    });
+  function updateWageButtons() {
+    els.addWage.hidden = els.wageChanges.children.length >= MAX_WAGE_CHANGES;
+  }
+
+  /** 登録済みのシフトの時給も変えるかを聞く。戻り値：一緒に変えるシフトの一覧（保存をやめるときは null） */
+  async function askRewage(input) {
+    const targets = await findShiftsToRewage(existing, input);
+    if (!targets.length) return [];
+    const lines = targets.slice(0, 5).map((t) => `${formatShortDate(t.date)}　${formatYen(t.oldWage)} → ${formatYen(t.newWage)}`);
+    if (targets.length > lines.length) lines.push(`ほか${targets.length - lines.length}件`);
+    const answer = await chooseDialog({
+      title: `登録済みのシフト${targets.length}件の時給も変えますか？`,
+      message: `${lines.join('\n')}\n\n自分で時給を打ち込んだシフトと、実際の給料を入力済みの分は変わりません。`,
+      options: [
+        { value: 'change', label: 'シフトの時給も変える' },
+        { value: 'keep', label: 'シフトはそのままにする' },
+      ],
+    });
+    if (!answer) return null;
+    return answer === 'change' ? targets : [];
+  }
+
   /** 「今日働いた分は、いつ支給されるか」の例 */
   function updatePreview() {
     const job = {
@@ -179,6 +258,21 @@ export async function renderJobForm(root, ctx) {
     els.addPattern.focus({ preventScroll: true });
   });
   els.patterns.addEventListener('input', () => errorsUI.clear('shiftPatterns'));
+  els.addWage.addEventListener('click', (event) => {
+    const kind = event.target.closest('[data-add-wage]')?.dataset.addWage;
+    if (!kind) return;
+    addWageRow(null, kind === 'special').querySelector('[data-w="wage"]').focus();
+    updateWageButtons();
+  });
+  els.wageChanges.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-action="remove-wage"]');
+    if (!button) return;
+    button.closest('.wage-item').remove(); // 「変更を保存」を押すまでは、登録したものは消えない
+    errorsUI.clear('wageChanges');
+    updateWageButtons();
+    els.addWage.querySelector('button').focus({ preventScroll: true });
+  });
+  els.wageChanges.addEventListener('input', () => errorsUI.clear('wageChanges'));
   setupAmountPad(els.wage, { form, onChange: () => errorsUI.clear('hourlyWage') });
   setupAmountPad(els.transport, { form, onChange: () => errorsUI.clear('transport') });
   preventEnterSubmit(form);
@@ -203,11 +297,18 @@ export async function renderJobForm(root, ctx) {
       memo: els.memo.value,
       archived: els.archived ? els.archived.checked : false,
       shiftPatterns: readPatterns(),
+      wageChanges: readWageChanges(),
     };
     saving = true;
     setBusy(form, true);
     try {
-      const job = await saveJob(input, existing);
+      const rewage = existing ? await askRewage(input) : [];
+      if (!rewage) {
+        saving = false;
+        setBusy(form, false);
+        return;
+      }
+      const job = await saveJob(input, existing, { rewage });
       showToast(isEdit ? '変更を保存しました' : 'バイト先を登録しました');
       if (isEdit) ctx.goBack(`#/job/${encodeURIComponent(job.id)}`);
       else ctx.replace(`#/job/${encodeURIComponent(job.id)}`);
@@ -289,10 +390,18 @@ function template({ isEdit, existing }) {
         <h2 class="card-title" id="wage-title">時給・手当</h2>
         <div class="form-item" data-field="hourlyWage">
           <div class="form-row">
-            <label for="f-wage">時給（円）</label>
+            <label for="f-wage">基本の時給（円）</label>
             <input id="f-wage" type="text" inputmode="numeric" maxlength="7" placeholder="例：1,100" autocomplete="off" data-focus-for="hourlyWage">
           </div>
           <p class="field-error" data-error-for="hourlyWage" aria-live="polite"></p>
+        </div>
+        <div class="form-item" data-field="wageChanges">
+          <ul class="pattern-list wage-list" data-role="wage-changes"></ul>
+          <p class="field-error" data-error-for="wageChanges" aria-live="polite"></p>
+          <div class="wage-add" data-role="add-wage">
+            <button type="button" class="form-link-btn" data-add-wage="raise">＋ 昇給</button>
+            <button type="button" class="form-link-btn" data-add-wage="special">＋ 特別時給</button>
+          </div>
         </div>
         <div class="form-item" data-field="transport">
           <div class="form-row">
@@ -384,7 +493,7 @@ function template({ isEdit, existing }) {
             </label>
           </div>
         </div>
-        <p class="hint">時給を変えても、登録済みのシフトの時給は変わりません（シフトごとに、その日の時給を保存しています）。締め日・給料日を変えると、これまでのシフトも新しい設定で計算し直されます。</p>`
+        <p class="hint">「基本の時給」だけを変えても、登録済みのシフトの時給は変わりません。締め日・給料日を変えると、これまでのシフトも新しい設定で計算し直されます。</p>`
           : ''
       }
 

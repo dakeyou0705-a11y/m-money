@@ -19,6 +19,8 @@ import {
   getActiveJobs,
   getJobs,
   getShiftPatterns,
+  getWageChanges,
+  isSpecialWage,
   listAllShifts,
   payRuleText,
   payrollFor,
@@ -26,6 +28,8 @@ import {
   shiftPay,
   sortShifts,
   unpaidPayrolls,
+  wageChangeLabel,
+  wageOn,
 } from '../jobs.js';
 import { getPayLimit, payYear } from '../payyear.js';
 import { listAllTransactions } from '../transactions.js';
@@ -216,7 +220,7 @@ export async function renderShifts(root, ctx) {
 
 function jobRow(job) {
   const account = job.accountId ? findAccount(job.accountId) : null;
-  const sub = [`時給${formatYen(job.hourlyWage)}`, payRuleText(job), account ? accountName(account) : ''].filter(Boolean).join(' · ');
+  const sub = [`時給${formatYen(wageOn(job, todayString()))}`, payRuleText(job), account ? accountName(account) : ''].filter(Boolean).join(' · ');
   return `
     <li>
       <a class="row" href="${jobLink(job)}">
@@ -246,6 +250,8 @@ export async function renderJobDetail(root, ctx) {
   if (!payrolls.some((p) => p.periodMonth === currentMonth)) payrolls.push(payrollFor(job, currentMonth, [], []));
   payrolls.sort((a, b) => b.periodMonth.localeCompare(a.periodMonth));
   const account = job.accountId ? findAccount(job.accountId) : null;
+  // これから始まる昇給と、まだ終わっていない特別時給【STEP 13】
+  const wageChanges = getWageChanges(job).filter((c) => (isSpecialWage(c) ? c.to >= today : c.from > today));
 
   root.innerHTML = `
     ${detailNavHTML({ backLabel: 'シフト', rightLabel: '編集', rightHref: jobLink(job, '/edit') })}
@@ -254,7 +260,7 @@ export async function renderJobDetail(root, ctx) {
       <div>
         <h1>${escapeHTML(job.name)}</h1>
         <p class="header-sub">${escapeHTML(
-          [`時給${formatYen(job.hourlyWage)}`, payRuleText(job), account ? `振込先：${accountName(account)}` : '振込先 未設定'].join(' · '),
+          [`時給${formatYen(wageOn(job, today))}`, payRuleText(job), account ? `振込先：${accountName(account)}` : '振込先 未設定'].join(' · '),
         )}${job.archived ? ' · 使っていないバイト先' : ''}</p>
       </div>
     </header>
@@ -263,6 +269,7 @@ export async function renderJobDetail(root, ctx) {
       <a class="btn btn-secondary btn-small" href="#/shift/new">シフトを追加</a>
       ${job.archived ? '' : `<a class="btn btn-secondary btn-small" href="#/shift/bulk/${today.slice(0, 7)}/${encodeURIComponent(job.id)}">まとめて登録</a>`}
     </div>
+    ${wageChanges.length ? `<p class="list-caption">時給の予定：${escapeHTML(wageChanges.map((c) => `${wageChangeLabel(c)} ${formatYen(c.wage)}`).join('、'))}</p>` : ''}
     <p class="list-caption">よく使う時間：${
       getShiftPatterns(job).length
         ? escapeHTML(getShiftPatterns(job).map((p) => `${p.name} ${patternText(p)}`).join('、'))

@@ -16,8 +16,8 @@
 // =============================================================
 
 import { getMeta, setMeta } from './db.js';
-import { buildPayrolls, getActiveJobs, payDateFor, payPeriod } from './jobs.js';
-import { moneyError, shiftMonth, throwIfErrors, todayString } from './utils.js';
+import { buildPayrolls, getActiveJobs, highestWage, payDateFor, payPeriod } from './jobs.js';
+import { addDays, moneyError, shiftMonth, throwIfErrors, todayString } from './utils.js';
 
 const SETTINGS_KEY = 'payLimit';
 export const YEAR_MIN = 2000;
@@ -123,8 +123,10 @@ export function payYear(shifts, transactions, year, settings, today = todayStrin
     hours:
       limit && remaining > 0
         ? getActiveJobs()
-            .map((job) => ({ job, hours: Math.floor(remaining / job.hourlyWage), lastDate: lastWorkDateFor(job, y) }))
+            .map((job) => ({ job, firstDate: addDays(lastWorkDateFor(job, Number(y) - 1), 1), lastDate: lastWorkDateFor(job, y) }))
             .filter((row) => row.lastDate >= today)
+            // 昇給・特別時給があるときは、その年の給料になる期間（今日から先）で、いちばん高い時給で計算する（働ける時間を多く見積もらないため）【STEP 13】
+            .map(({ job, firstDate, lastDate }) => ({ job, lastDate, hours: Math.floor(remaining / highestWage(job, firstDate > today ? firstDate : today, lastDate)) }))
         : [],
   };
 }

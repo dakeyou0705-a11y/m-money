@@ -7,10 +7,11 @@
 // ・登録するデータは、1件ずつ登録したときとまったく同じ形です（あとから1件ずつ直せます）。
 // ・同じバイト先で時間が重なる日は登録しません（二重登録の防止）。
 // ・途中で失敗したときは、1件も登録しません（jobs.js の saveShiftsTogether）。
+// ・昇給・特別時給を登録しているときは、それぞれの日の時給で登録します（時給を打ち込んだときは、全部の日がその時給）【STEP 13】。
 // =============================================================
 
 import { WEEKDAY_LABELS, monthGrid, monthKeyOf, weekdayOf } from '../calendar.js';
-import { findJob, findOverlap, formatHours, getActiveJobs, jobName, listAllShifts, payDateFor, periodMonthFor, saveShiftsTogether, shiftPay } from '../jobs.js';
+import { findJob, findOverlap, formatHours, getActiveJobs, jobName, listAllShifts, payDateFor, periodMonthFor, saveShiftsTogether, shiftPay, wageOn } from '../jobs.js';
 import { listSimItems, simItemMonths, simItemTitle } from '../simulation.js';
 import { alertDialog, showToast } from '../ui.js';
 import { currentMonthKey, escapeHTML, formatDateLabel, formatMonthLabel, formatShortDate, formatYen, isValidMonthKey, shiftMonth, todayString } from '../utils.js';
@@ -45,7 +46,7 @@ export async function renderShiftBulk(root, ctx) {
   };
   const errorsUI = createErrorHelpers(form);
   const firstJobId = jobs.some((j) => j.id === ctx.params[2]) ? ctx.params[2] : null;
-  const fields = setupShiftFields(form, { jobs, allShifts, jobId: firstJobId, errorsUI, onChange: refresh });
+  const fields = setupShiftFields(form, { jobs, allShifts, jobId: firstJobId, errorsUI, dates: () => [...selected], onChange: refresh });
 
   const isDirty = () => !saving && selected.size > 0;
 
@@ -120,22 +121,37 @@ export async function renderShiftBulk(root, ctx) {
         : '<p class="list-caption">時間と働く日を選ぶと、給料の見込みを計算します。</p>';
       return;
     }
-    // 給料日ごとの回数と金額
+    // 時給ごと・給料日ごとの回数と金額
+    const wages = new Map();
     const periods = new Map();
+    const count = (map, key, amount) => {
+      const row = map.get(key) || { count: 0, amount: 0 };
+      map.set(key, { count: row.count + 1, amount: row.amount + amount });
+    };
+    let total = 0;
     for (const date of targets) {
-      const key = periodMonthFor(job, date);
-      periods.set(key, (periods.get(key) || 0) + 1);
+      const hourlyWage = input.autoWage ? wageOn(job, date) : input.hourlyWage;
+      const amount = shiftPay({ ...input, hourlyWage }, job).total;
+      total += amount;
+      count(wages, hourlyWage, amount);
+      count(periods, periodMonthFor(job, date), amount);
     }
     els.preview.innerHTML = `
-      <div class="info-row"><span>1回分</span><span>${escapeHTML(formatHours(pay.workMin))}・${formatYen(pay.total)}</span></div>
+      ${
+        wages.size === 1
+          ? `<div class="info-row"><span>1回分</span><span>${escapeHTML(formatHours(pay.workMin))}・${formatYen(total / targets.length)}</span></div>`
+          : [...wages]
+              .map(([wage, row]) => `<div class="info-row"><span>時給${formatYen(wage)}（${row.count}回）</span><span>1回 ${escapeHTML(formatHours(pay.workMin))}・${formatYen(row.amount / row.count)}</span></div>`)
+              .join('')
+      }
       <div class="info-row"><span>回数・合計時間</span><span>${targets.length}回・${escapeHTML(formatHours(pay.workMin * targets.length))}</span></div>
       ${[...periods]
         .map(
-          ([key, count]) =>
-            `<div class="info-row sub"><span>${escapeHTML(formatDateLabel(payDateFor(job, key), { withYear: true }))}支給（${count}回）</span><span>${formatYen(pay.total * count)}</span></div>`,
+          ([key, row]) =>
+            `<div class="info-row sub"><span>${escapeHTML(formatDateLabel(payDateFor(job, key), { withYear: true }))}支給（${row.count}回）</span><span>${formatYen(row.amount)}</span></div>`,
         )
         .join('')}
-      <div class="info-row is-total"><span>給料の見込み</span><strong>${formatYen(pay.total * targets.length)}</strong></div>
+      <div class="info-row is-total"><span>給料の見込み</span><strong>${formatYen(total)}</strong></div>
       ${pay.end >= 1440 ? '<p class="list-caption">🌙 日付をまたぐシフトです（終了は翌日の時刻として計算）。</p>' : ''}
       ${conflictHTML(conflicts)}
       ${trialNoteHTML(input.jobId, targets)}`;
@@ -168,6 +184,7 @@ export async function renderShiftBulk(root, ctx) {
       if (selected.has(date)) selected.delete(date);
       else selected.add(date);
       errorsUI.clear('dates');
+      fields.syncWage(); // 選んだ日の時給（昇給・特別時給）に合わせる
       refresh();
       return;
     }
@@ -178,6 +195,7 @@ export async function renderShiftBulk(root, ctx) {
       els.calendar.querySelector(`[data-action="${action}"]`).focus({ preventScroll: true });
     } else if (action === 'clear-dates') {
       selected.clear();
+      fields.syncWage();
       refresh();
     }
   });

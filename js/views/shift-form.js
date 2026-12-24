@@ -9,6 +9,8 @@
 //
 // 【STEP 10-2】バイト先・時間・時給の入力欄（setupShiftFields など）は、
 // 「まとめて登録」の画面（shift-bulk.js）でも同じものを使います。
+// 【STEP 13】時給は、バイト先に登録した「昇給」「特別時給」に合わせて、働く日ごとに自動で入ります。
+//   自分で時給を打ち込んだときは、日付を変えてもその時給のままです。
 // =============================================================
 
 import {
@@ -28,6 +30,9 @@ import {
   periodMonthFor,
   saveShift,
   shiftPay,
+  wageChangeLabel,
+  wageInfoOn,
+  wageOn,
 } from '../jobs.js';
 import { confirmDialog, showToast } from '../ui.js';
 import {
@@ -83,7 +88,7 @@ export async function renderShiftForm(root, ctx) {
   // ---------- 初期値 ----------
   els.date.value = existing?.date || presetDate || todayString();
   els.memo.value = existing?.memo || '';
-  const fields = setupShiftFields(form, { jobs, allShifts, existing, errorsUI, onChange: updatePreview });
+  const fields = setupShiftFields(form, { jobs, allShifts, existing, errorsUI, dates: () => [els.date.value], onChange: updatePreview });
   updatePreview();
 
   const snapshot = () => JSON.stringify([els.date.value, els.memo.value, fields.read()]);
@@ -121,6 +126,7 @@ export async function renderShiftForm(root, ctx) {
   // ---------- 操作への反応 ----------
   els.date.addEventListener('input', () => {
     errorsUI.clear('date');
+    fields.syncWage(); // その日の時給（昇給・特別時給）に合わせる
     updatePreview();
   });
   preventEnterSubmit(form);
@@ -198,12 +204,17 @@ export const patternText = (p) => `${p.start}〜${p.end}${Number(p.breakMinutes)
 
 /**
  * バイト先・時間・時給の入力欄を動かす（HTML は jobPillsCardHTML と shiftFieldRowsHTML）
- * jobId：最初に選ぶバイト先。existing：編集するシフト。onChange：入力が変わったときに呼ぶ
- * 戻り値：{ read() … 今の入力 { jobId, start, end, breakMinutes, hourlyWage, transport } }
+ * jobId：最初に選ぶバイト先。existing：編集するシフト。dates()：働く日の一覧を返す。onChange：入力が変わったときに呼ぶ
+ * 戻り値：{
+ *   read()     … 今の入力 { jobId, start, end, breakMinutes, hourlyWage, transport, autoWage（時給を働く日に合わせているか） }
+ *   syncWage() … 働く日が変わったときに呼ぶ（時給を、その日の時給に合わせる）【STEP 13】
+ * }
  */
-export function setupShiftFields(form, { jobs, allShifts, existing = null, jobId: firstJobId = null, errorsUI, onChange }) {
+export function setupShiftFields(form, { jobs, allShifts, existing = null, jobId: firstJobId = null, errorsUI, dates, onChange }) {
   let jobId = existing?.jobId || firstJobId || getActiveJobs()[0]?.id || jobs[0].id;
-  let wageTouched = Boolean(existing); // 時給を自分で変えたか（変えていなければバイト先に合わせる）
+  let wageTouched = Boolean(existing); // 時給・交通費を自分で変えたか（変えていなければバイト先に合わせる）
+  // 時給を、働く日の時給（昇給・特別時給）に合わせるか。編集するシフトは、登録してある時給がその日の時給と同じときだけ【STEP 13】
+  let autoWage = existing ? existing.hourlyWage === wageOn(findJob(existing.jobId), existing.date) : true;
   const els = {
     jobs: form.querySelector('[data-role="jobs"]'),
     start: form.querySelector('#f-start'),
@@ -211,6 +222,7 @@ export function setupShiftFields(form, { jobs, allShifts, existing = null, jobId
     presets: form.querySelector('[data-role="presets"]'),
     breakMin: form.querySelector('#f-break'),
     wage: form.querySelector('#f-wage'),
+    wageNote: form.querySelector('[data-role="wage-note"]'),
     transport: form.querySelector('#f-transport'),
     patternOpen: form.querySelector('[data-action="open-pattern"]'),
     patternRow: form.querySelector('[data-role="pattern-row"]'),
@@ -225,7 +237,35 @@ export function setupShiftFields(form, { jobs, allShifts, existing = null, jobId
     breakMinutes: Number(els.breakMin.value),
     hourlyWage: els.wage.value.trim() === '' ? null : parseAmountInput(els.wage.value),
     transport: els.transport.value.trim() === '' ? 0 : parseAmountInput(els.transport.value),
+    autoWage,
   });
+
+  /** 時給の欄を、働く日の時給に合わせる（自分で打ち込んだ時給は変えない）。時給の説明も書き直す */
+  function syncWage() {
+    const job = findJob(jobId);
+    if (!job) return;
+    const days = [...new Set(dates())].filter(isValidDateString).sort();
+    if (!days.length) days.push(todayString());
+    const infos = days.map((date) => wageInfoOn(job, date));
+    if (autoWage) {
+      els.wage.value = formatAmountInput(String(infos[0].wage));
+      syncPad(els.wage);
+    }
+    const counts = new Map(); // 時給ごとの日数
+    for (const { wage } of infos) counts.set(wage, (counts.get(wage) || 0) + 1);
+    const { wage, change } = infos[0];
+    let note = '';
+    if (counts.size > 1) {
+      const text = [...counts].map(([w, n]) => `${formatYen(w)}が${n}日`).join('、');
+      note = autoWage ? `日によって時給が違います（${text}）。それぞれの日の時給で登録します。` : `登録した時給は、日によって違います（${text}）。`;
+    } else if (change) note = autoWage ? wageChangeLabel(change) : `この日の時給は${formatYen(wage)}です（${wageChangeLabel(change)}）。`;
+    const differs = !autoWage && (counts.size > 1 || (change && parseAmountInput(els.wage.value) !== wage));
+    els.wageNote.hidden = !note || (!autoWage && !differs);
+    els.wageNote.querySelector('span').textContent = note;
+    const button = els.wageNote.querySelector('button');
+    button.hidden = !differs;
+    button.textContent = counts.size > 1 ? '日ごとの時給にする' : 'この時給にする';
+  }
 
   /** そのバイト先の、いちばん新しいシフト */
   function lastShiftOf(id) {
@@ -259,10 +299,10 @@ export function setupShiftFields(form, { jobs, allShifts, existing = null, jobId
       els.wage.value = formatAmountInput(String(source.hourlyWage));
       els.transport.value = source.transport ? formatAmountInput(String(source.transport)) : '';
     } else if (!wageTouched && job) {
-      els.wage.value = formatAmountInput(String(job.hourlyWage));
       els.transport.value = job.transport ? formatAmountInput(String(job.transport)) : '';
     }
     [els.wage, els.transport].forEach(syncPad);
+    syncWage();
     renderPresets();
   }
 
@@ -301,6 +341,7 @@ export function setupShiftFields(form, { jobs, allShifts, existing = null, jobId
     if (!next || next === jobId) return;
     jobId = next;
     errorsUI.clear('jobId');
+    autoWage = !existing; // 登録済みのシフトは、バイト先を変えても時給は変えない
     if (!existing) {
       wageTouched = false;
       const times = lastShiftOf(jobId) || getShiftPatterns(findJob(jobId))[0];
@@ -333,12 +374,22 @@ export function setupShiftFields(form, { jobs, allShifts, existing = null, jobId
       form,
       onChange: () => {
         wageTouched = true;
+        if (input === els.wage) {
+          autoWage = false;
+          syncWage();
+        }
         errorsUI.clear(field);
         onChange();
       },
     });
   wageField(els.wage, 'hourlyWage');
   wageField(els.transport, 'transport');
+  els.wageNote.querySelector('button').addEventListener('click', () => {
+    autoWage = true; // 登録した時給（昇給・特別時給）に戻す
+    errorsUI.clear('hourlyWage');
+    syncWage();
+    onChange();
+  });
 
   // ---------- 「よく使う時間」に保存 ----------
   function closePatternRow() {
@@ -373,7 +424,7 @@ export function setupShiftFields(form, { jobs, allShifts, existing = null, jobId
     }
   });
 
-  return { read };
+  return { read, syncWage };
 }
 
 /** バイト先を選ぶカード */
@@ -437,6 +488,7 @@ export function shiftFieldRowsHTML() {
             <label for="f-wage">時給（円）</label>
             <input id="f-wage" type="text" inputmode="numeric" maxlength="7" autocomplete="off" data-focus-for="hourlyWage">
           </div>
+          <p class="wage-note" data-role="wage-note" aria-live="polite" hidden><span></span><button type="button" class="text-btn"></button></p>
           <p class="field-error" data-error-for="hourlyWage" aria-live="polite"></p>
         </div>
         <div class="form-item" data-field="transport">

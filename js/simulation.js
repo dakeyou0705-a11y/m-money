@@ -24,7 +24,7 @@
 //
 // お試し入力1件のデータの形（simItems）：
 //   共通            { id, type('shift'|'income'|'expense'), title, month('2027-04'), endMonth('2027-06'|null), createdAt, updatedAt }
-//   バイト（shift） { jobId|null, payTiming(0 = 同じ月 ／ 1 = 翌月。バイト先を選ばないとき), hourlyWage, minutes(1回の時間), count(月の回数), transport(1回の交通費) }
+//   バイト（shift） { jobId|null, payTiming(0 = 同じ月 ／ 1 = 翌月。バイト先を選ばないとき), hourlyWage, autoWage(バイト先の時給に合わせるか。昇給・特別時給も入る)【STEP 13】, minutes(1回の時間), count(月の回数), transport(1回の交通費) }
 //   収入・支出      { amount }
 //   endMonth があるときは、month から endMonth まで毎月くり返す
 // =============================================================
@@ -35,7 +35,7 @@ import { buildStatements, cardName, dueDateFor, findCard, statementMonthFor, unp
 import { STORES, deleteOne, getAll, getMeta, getOne, putOne, setMeta } from './db.js';
 import { isSplitGoal, putInMonth } from './goalmoney.js';
 import { getGoals, isSavingsAccountKind, savingsFromAssets } from './goals.js';
-import { buildPayrolls, findJob, jobName, listAllShifts, payDateFor, periodMonthFor, unpaidPayrolls } from './jobs.js';
+import { buildPayrolls, findJob, jobName, listAllShifts, payDateFor, periodMonthFor, unpaidPayrolls, wageOn } from './jobs.js';
 import { describePlan, isOverdue, listAllPlans } from './plans.js';
 import { actualDateOf, getRecurrings, nominalDatesBetween } from './recurrings.js';
 import { listAllTransactions } from './transactions.js';
@@ -74,11 +74,34 @@ export function simItemTitle(item) {
   return simTypeInfo(item.type)?.label || '';
 }
 
-/** お試しのバイト1回分の金額（時給 × 時間 ＋ 交通費。1円未満は切り捨て。深夜・残業の手当は入れない） */
-export const simShiftPay = (item) => Math.floor((item.hourlyWage * item.minutes) / 60) + item.transport;
+/**
+ * お試しのバイトの時給を、バイト先に合わせるか【STEP 13】
+ * 合わせるものは、昇給・特別時給も入れて計算する。時給を打ち込んだものは、ずっとその時給
+ * （autoWage がない前のデータは、バイト先の基本の時給と同じときだけ、バイト先に合わせる）
+ */
+export function followsJobWage(item) {
+  const job = item.jobId ? findJob(item.jobId) : null;
+  return Boolean(job) && (item.autoWage ?? item.hourlyWage === job.hourlyWage);
+}
+const simWageOn = (item, date) => (followsJobWage(item) ? wageOn(findJob(item.jobId), date) : item.hourlyWage);
 
-/** お試し入力の、1か月分の金額 */
-export const simMonthlyAmount = (item) => (item.type === 'shift' ? simShiftPay(item) * item.count : item.amount);
+/**
+ * お試しのバイトの、1か月分の1回ごとの日付と金額
+ * 月の中で均等に働くものとして数える（今月の分は、今日から月末までで均等に）
+ * 金額は 時給 × 時間 ＋ 交通費（1円未満は切り捨て。深夜・残業の手当は入れない）
+ */
+export function simShiftDays(item, month, today = todayString()) {
+  const start = month === today.slice(0, 7) ? today : `${month}-01`;
+  const days = Number(dayOfMonth(month, 31).slice(8)) - Number(start.slice(8)) + 1;
+  return Array.from({ length: item.count }, (_, i) => {
+    const date = addDays(start, Math.floor(((i + 0.5) * days) / item.count));
+    return { date, amount: Math.floor((simWageOn(item, date) * item.minutes) / 60) + item.transport };
+  });
+}
+
+/** お試し入力の、1か月分の金額（昇給などで月によって違うときは、month の月の金額） */
+export const simMonthlyAmount = (item, month = item.month) =>
+  item.type === 'shift' ? simShiftDays(item, month).reduce((sum, d) => sum + d.amount, 0) : item.amount;
 
 /* ---------------- お試し入力の保存 ---------------- */
 
@@ -131,6 +154,7 @@ export function validateSimItem(input, existing = null, today = todayString()) {
       jobId: job ? job.id : null,
       payTiming: Number(input.payTiming) === 0 ? 0 : 1,
       hourlyWage: Number(input.hourlyWage),
+      autoWage: Boolean(job && input.autoWage),
       minutes,
       count: Number(input.count),
       transport: Number(input.transport ?? 0),
@@ -245,19 +269,17 @@ function flowOf(p, date) {
 
 /** お試しのバイトを、給料を受け取る月ごとの金額に分ける */
 function simShiftFlows(item, month, today) {
-  const pay = simShiftPay(item);
   const job = item.jobId ? findJob(item.jobId) : null;
-  if (!job) return [{ month: shiftMonth(month, item.payTiming), count: item.count, amount: pay * item.count }];
-  // 月の中で均等に働くものとして、締め日で分ける（今月の分は、今日から月末までで均等に）
-  const start = month === today.slice(0, 7) ? today : `${month}-01`;
-  const days = Number(dayOfMonth(month, 31).slice(8)) - Number(start.slice(8)) + 1;
+  // 締め日で分ける（バイト先を選んでいないときは、「給料を受け取る月」の設定のとおり）
   const byMonth = new Map();
-  for (let i = 0; i < item.count; i += 1) {
-    const date = addDays(start, Math.floor(((i + 0.5) * days) / item.count));
-    const payMonth = payDateFor(job, periodMonthFor(job, date)).slice(0, 7);
-    byMonth.set(payMonth, (byMonth.get(payMonth) || 0) + 1);
+  for (const { date, amount } of simShiftDays(item, month, today)) {
+    const payMonth = job ? payDateFor(job, periodMonthFor(job, date)).slice(0, 7) : shiftMonth(month, item.payTiming);
+    const row = byMonth.get(payMonth) || { month: payMonth, count: 0, amount: 0 };
+    row.count += 1;
+    row.amount += amount;
+    byMonth.set(payMonth, row);
   }
-  return [...byMonth].map(([payMonth, count]) => ({ month: payMonth, count, amount: pay * count }));
+  return [...byMonth.values()];
 }
 
 /** お試し入力の「働く月・お金が動く月」の一覧（過ぎた月は除く） */

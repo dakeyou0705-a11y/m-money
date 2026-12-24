@@ -231,7 +231,7 @@ export function mountFuture(root, data, today = todayString()) {
             const past = !simItemMonths(item, today).length;
             const span = item.endMonth ? `${formatMonthLabel(item.month)}〜${formatMonthLabel(item.endMonth)}・毎月` : formatMonthLabel(item.month);
             const detail = item.type === 'shift' ? `${Math.round((item.minutes / 60) * 100) / 100}時間 × ${item.count}回` : '';
-            const amount = simMonthlyAmount(item) * (item.type === 'expense' ? -1 : 1);
+            const amount = simMonthlyAmount(item, simItemMonths(item, today)[0]) * (item.type === 'expense' ? -1 : 1);
             return `
               <li>
                 <a class="row" href="#/sim/${encodeURIComponent(item.id)}">
